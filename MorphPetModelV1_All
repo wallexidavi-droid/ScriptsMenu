@@ -1,0 +1,211 @@
+-- SCRIPT V3.2 HÍBRIDO: RASTREIO DE OSSOS + SELEÇÃO POR CLIQUE + FILTROS
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local Camera = workspace.CurrentCamera
+
+local player = Players.LocalPlayer
+local mouse = player:GetMouse()
+local character = player.Character or player.CharacterAdded:Wait()
+local root = character:WaitForChild("HumanoidRootPart")
+local myHum = character:WaitForChild("Humanoid")
+
+-- Variáveis de Controle
+local allTargets = {} 
+local currentIndex = 1
+local isFollowing = false
+local selectionMode = false -- Novo controle de clique
+local showDebug = false
+local selectedObject = nil 
+local activeTracks = {}
+local visualNodes = {}
+
+-- Offsets
+local offX, offY, offZ = 0, 8, 0
+local rotX, rotY, rotZ = 0, 0, 0 
+
+-- Filtros
+local filterMode = 1 
+local filterNames = {"MODO: TODOS", "MODO: PLAYERS", "MODO: NPCs", "MODO: OBJETOS", "MODO: HUMANOID"}
+
+-- --- INTERFACE ---
+local screenGui = Instance.new("ScreenGui", player.PlayerGui)
+screenGui.Name = "V3_Ultimate_Tracker"
+local bonesFolder = Instance.new("Folder", screenGui)
+
+local main = Instance.new("Frame", screenGui)
+main.Size = UDim2.new(0, 260, 0, 600) -- Ajustado
+main.Position = UDim2.new(0.5, -130, 0.15, 0)
+main.BackgroundColor3 = Color3.fromRGB(15, 15, 15)
+main.BorderSizePixel = 2
+main.Active = true
+main.Draggable = true
+
+local function createBtn(text, pos, size, color)
+    local b = Instance.new("TextButton", main)
+    b.Text = text; b.Position = pos; b.Size = size
+    b.BackgroundColor3 = color or Color3.fromRGB(45, 45, 45)
+    b.TextColor3 = Color3.new(1, 1, 1); b.Font = Enum.Font.SourceSansBold
+    b.BorderSizePixel = 0
+    return b
+end
+
+local function createInput(text, pos)
+    local t = Instance.new("TextBox", main)
+    t.Text = text; t.Position = pos; t.Size = UDim2.new(0, 60, 0, 25)
+    t.BackgroundColor3 = Color3.fromRGB(30, 30, 30); t.TextColor3 = Color3.new(1, 1, 0)
+    t.Font = Enum.Font.SourceSansBold; t.ClearTextOnFocus = false
+    return t
+end
+
+local title = Instance.new("TextLabel", main)
+title.Size = UDim2.new(1, 0, 0, 35); title.Text = "< AGUARDANDO ALVO >"
+title.TextColor3 = Color3.new(1, 1, 1); title.BackgroundTransparency = 1; title.Font = Enum.Font.SourceSansBold
+
+-- Botões Superiores
+local btnFilter = createBtn("MODO: LISTA", UDim2.new(0.05, 0, 0.06, 0), UDim2.new(0, 235, 0, 30), Color3.fromRGB(80, 40, 120))
+local btnSelect = createBtn("CLICAR PARA SELECIONAR: OFF", UDim2.new(0.05, 0, 0.12, 0), UDim2.new(0, 235, 0, 30), Color3.fromRGB(100, 100, 0))
+local btnPrev = createBtn("<", UDim2.new(0.05, 0, 0.18, 0), UDim2.new(0, 45, 0, 45))
+local btnStop = createBtn("PARAR TUDO", UDim2.new(0.25, 0, 0.18, 0), UDim2.new(0, 133, 0, 45), Color3.fromRGB(180, 0, 0))
+local btnNext = createBtn(">", UDim2.new(0.78, 0, 0.18, 0), UDim2.new(0, 45, 0, 45))
+
+local btnDebug = createBtn("VER ESQUELETO: OFF", UDim2.new(0.05, 0, 0.27, 0), UDim2.new(0, 235, 0, 35), Color3.fromRGB(0, 150, 200))
+
+-- Painel de Posição
+local labelDir = Instance.new("TextLabel", main)
+labelDir.Text = "MOVER (Passo:        )"; labelDir.Position = UDim2.new(0.05,0, 0.35, 0); labelDir.Size = UDim2.new(0,150,0,25); labelDir.BackgroundTransparency = 1; labelDir.TextColor3 = Color3.new(0.7,0.7,0.7); labelDir.TextXAlignment = Enum.TextXAlignment.Left
+local inputMove = createInput("2", UDim2.new(0.35, 0, 0.35, 0))
+
+local bUp = createBtn("SUBIR", UDim2.new(0.05, 0, 0.40, 0), UDim2.new(0, 115, 0, 30), Color3.fromRGB(0, 100, 200))
+local bDown = createBtn("DESCER", UDim2.new(0.52, 0, 0.40, 0), UDim2.new(0, 115, 0, 30), Color3.fromRGB(0, 100, 200))
+local bFront = createBtn("FRENTE", UDim2.new(0.32, 0, 0.47, 0), UDim2.new(0, 90, 0, 35))
+local bBack = createBtn("TRÁS", UDim2.new(0.32, 0, 0.61, 0), UDim2.new(0, 90, 0, 35))
+local bLeft = createBtn("ESQ", UDim2.new(0.05, 0, 0.54, 0), UDim2.new(0, 65, 0, 35))
+local bRight = createBtn("DIR", UDim2.new(0.7, 0, 0.54, 0), UDim2.new(0, 65, 0, 35))
+
+-- Painel de Rotação
+local labelRot = Instance.new("TextLabel", main)
+labelRot.Text = "ROTAR (Graus:        )"; labelRot.Position = UDim2.new(0.05,0, 0.70, 0); labelRot.Size = UDim2.new(0,150,0,25); labelRot.BackgroundTransparency = 1; labelRot.TextColor3 = Color3.new(0.7,0.7,0.7); labelRot.TextXAlignment = Enum.TextXAlignment.Left
+local inputRot = createInput("15", UDim2.new(0.35, 0, 0.70, 0))
+
+local rx = createBtn("ROT X", UDim2.new(0.05, 0, 0.76, 0), UDim2.new(0, 70, 0, 30), Color3.fromRGB(0, 120, 80))
+local ry = createBtn("ROT Y", UDim2.new(0.36, 0, 0.76, 0), UDim2.new(0, 70, 0, 30), Color3.fromRGB(0, 120, 80))
+local rz = createBtn("ROT Z", UDim2.new(0.67, 0, 0.76, 0), UDim2.new(0, 70, 0, 30), Color3.fromRGB(0, 120, 80))
+local bReset = createBtn("RESET TUDO", UDim2.new(0.05, 0, 0.85, 0), UDim2.new(0, 235, 0, 35), Color3.fromRGB(100, 20, 20))
+
+-- --- LÓGICA DE CFRAME ---
+local function GetWorldCFrame(obj)
+    if not obj or not obj.Parent then return nil end
+    if obj:IsA("Motor6D") and obj.Part0 then
+        return obj.Part0.CFrame * obj.C0 * obj.Transform * obj.C1:Inverse()
+    elseif obj:IsA("Bone") then
+        return obj.TransformedWorldCFrame
+    elseif obj:IsA("BasePart") then
+        return obj.CFrame
+    elseif obj:IsA("Attachment") then
+        return obj.WorldCFrame
+    end
+    return nil
+end
+
+-- --- LÓGICA DE SELEÇÃO POR CLIQUE ---
+mouse.Button1Down:Connect(function()
+    if selectionMode then
+        local t = mouse.Target
+        if t then
+            local model = t:FindFirstAncestorOfClass("Model") or t
+            if model:IsDescendantOf(character) then return end
+            
+            local targetInstance = (model:IsA("Model") and (model:FindFirstChild("HumanoidRootPart") or model:FindFirstChildWhichIsA("BasePart"))) or t
+            
+            if targetInstance then
+                allTargets = {{Name = model.Name, Instance = targetInstance}}
+                currentIndex = 1
+                selectedObject = nil
+                isFollowing = true
+                title.Text = "< " .. model.Name:sub(1,15):upper() .. " >"
+                selectionMode = false
+                btnSelect.Text = "CLICAR PARA SELECIONAR: OFF"
+                btnSelect.BackgroundColor3 = Color3.fromRGB(100, 100, 0)
+            end
+        end
+    end
+end)
+
+-- --- ESQUELETO ---
+local function createPoint(obj)
+    local b = Instance.new("TextButton", bonesFolder)
+    b.Size = UDim2.new(0, 8, 0, 8); b.Text = ""; b.ZIndex = 10; b.BackgroundColor3 = Color3.new(1, 1, 0)
+    Instance.new("UICorner", b).CornerRadius = UDim.new(1, 0)
+    b.MouseButton1Click:Connect(function() 
+        selectedObject = obj
+        title.Text = "< " .. obj.Name:upper() .. " >" 
+    end)
+    table.insert(visualNodes, {Button = b, Target = obj})
+end
+
+local function scanSkeleton(parent)
+    for _, child in pairs(parent:GetDescendants()) do
+        if child:IsA("Bone") or child:IsA("Motor6D") then createPoint(child) end
+    end
+end
+
+-- --- BOTÕES ---
+local function getStep(box, default) return tonumber(box.Text) or default end
+
+btnSelect.MouseButton1Click:Connect(function()
+    selectionMode = not selectionMode
+    btnSelect.Text = selectionMode and "CLIQUE EM QUALQUER COISA!" or "CLICAR PARA SELECIONAR: OFF"
+    btnSelect.BackgroundColor3 = selectionMode and Color3.fromRGB(0, 200, 255) or Color3.fromRGB(100, 100, 0)
+end)
+
+bUp.MouseButton1Click:Connect(function() offY = offY + getStep(inputMove, 2) end)
+bDown.MouseButton1Click:Connect(function() offY = offY - getStep(inputMove, 2) end)
+bLeft.MouseButton1Click:Connect(function() offX = offX - getStep(inputMove, 2) end)
+bRight.MouseButton1Click:Connect(function() offX = offX + getStep(inputMove, 2) end)
+bFront.MouseButton1Click:Connect(function() offZ = offZ - getStep(inputMove, 2) end)
+bBack.MouseButton1Click:Connect(function() offZ = offZ + getStep(inputMove, 2) end)
+
+rx.MouseButton1Click:Connect(function() rotX = rotX + getStep(inputRot, 15) end)
+ry.MouseButton1Click:Connect(function() rotY = rotY + getStep(inputRot, 15) end)
+rz.MouseButton1Click:Connect(function() rotZ = rotZ + getStep(inputRot, 15) end)
+bReset.MouseButton1Click:Connect(function() offX, offY, offZ, rotX, rotY, rotZ = 0, 8, 0, 0, 0, 0 end)
+
+btnDebug.MouseButton1Click:Connect(function()
+    showDebug = not showDebug; btnDebug.Text = showDebug and "VER ESQUELETO: ON" or "VER ESQUELETO: OFF"
+    bonesFolder:ClearAllChildren(); visualNodes = {}
+    if showDebug and allTargets[currentIndex] then
+        local model = allTargets[currentIndex].Instance.Parent
+        scanSkeleton(model)
+    end
+end)
+
+btnStop.MouseButton1Click:Connect(function()
+    isFollowing = false; showDebug = false; selectionMode = false
+    bonesFolder:ClearAllChildren(); selectedObject = nil
+    title.Text = "< PARADO >"
+end)
+
+-- --- LOOPS ---
+RunService.Heartbeat:Connect(function()
+    if isFollowing and allTargets[currentIndex] then
+        local target = selectedObject or allTargets[currentIndex].Instance
+        local cf = GetWorldCFrame(target)
+        if cf then
+            root.CFrame = (cf * CFrame.new(offX, offY, offZ)) * CFrame.Angles(math.rad(rotX), math.rad(rotY), math.rad(rotZ))
+            root.AssemblyLinearVelocity = Vector3.zero
+        end
+    end
+end)
+
+RunService.RenderStepped:Connect(function()
+    if showDebug then
+        for _, data in pairs(visualNodes) do
+            local cf = GetWorldCFrame(data.Target)
+            if cf then
+                local pos, onScreen = Camera:WorldToScreenPoint(cf.Position)
+                data.Button.Visible = onScreen
+                if onScreen then data.Button.Position = UDim2.new(0, pos.X - 4, 0, pos.Y - 4) end
+            end
+        end
+    end
+end)

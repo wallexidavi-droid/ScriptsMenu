@@ -1,0 +1,116 @@
+-- [[ CONFIGURAÇÃO INICIAL ]]
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "BRUTE_FORCE_SCANNER"
+ScreenGui.Parent = game:GetService("CoreGui")
+ScreenGui.ResetOnSpawn = false
+
+local Main = Instance.new("Frame")
+Main.Parent = ScreenGui
+Main.BackgroundColor3 = Color3.fromRGB(15, 15, 15)
+Main.Position = UDim2.new(0.5, -125, 0.5, -150)
+Main.Size = UDim2.new(0, 250, 0, 350)
+Main.Active = true
+Main.Draggable = true
+
+local UICornerMain = Instance.new("UICorner")
+UICornerMain.CornerRadius = UDim.new(0, 10)
+UICornerMain.Parent = Main
+
+-- Barra de Título
+local TopBar = Instance.new("Frame")
+TopBar.Size = UDim2.new(1, 0, 0, 35)
+TopBar.BackgroundColor3 = Color3.fromRGB(45, 20, 20) -- Vermelho escuro (Bruto)
+TopBar.Parent = Main
+local TCorner = Instance.new("UICorner")
+TCorner.CornerRadius = UDim.new(0, 10)
+TCorner.Parent = TopBar
+
+local Title = Instance.new("TextLabel")
+Title.Parent = TopBar
+Title.Size = UDim2.new(1, -40, 1, 0)
+Title.Position = UDim2.new(0, 10, 0, 0)
+Title.Text = "EXPLODER SCANNER"
+Title.TextColor3 = Color3.new(1, 1, 1)
+Title.BackgroundTransparency = 1
+Title.Font = Enum.Font.GothamBold
+Title.TextSize = 12
+Title.TextXAlignment = Enum.TextXAlignment.Left
+
+local Close = Instance.new("TextButton")
+Close.Parent = TopBar
+Close.Size = UDim2.new(0, 30, 0, 30)
+Close.Position = UDim2.new(1, -32, 0, 2)
+Close.Text = "X"
+Close.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
+Close.TextColor3 = Color3.new(1, 1, 1)
+Close.MouseButton1Click:Connect(function() ScreenGui:Destroy() end)
+
+-- Lista com Scroll
+local Scroll = Instance.new("ScrollingFrame")
+Scroll.Parent = Main
+Scroll.Position = UDim2.new(0, 5, 0, 40)
+Scroll.Size = UDim2.new(1, -10, 1, -45)
+Scroll.BackgroundTransparency = 1
+Scroll.ScrollBarThickness = 4
+Scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+
+local UIList = Instance.new("UIListLayout")
+UIList.Parent = Scroll
+UIList.Padding = UDim.new(0, 3)
+
+-- FILTRO PARA IGNORAR LIXO (UICorner, etc)
+local function isRealRemote(obj)
+    return obj:IsA("RemoteEvent") or obj:IsA("RemoteFunction")
+end
+
+-- FUNÇÃO PARA CRIAR BOTÕES
+local function AddRemoteButton(remote)
+    local btn = Instance.new("TextButton")
+    btn.Parent = Scroll
+    btn.Size = UDim2.new(1, -10, 0, 30)
+    
+    -- Muda cor se for Function (Revive) ou Event (Dinheiro)
+    if remote:IsA("RemoteFunction") then
+        btn.BackgroundColor3 = Color3.fromRGB(100, 80, 0) -- Amarelo/Ouro
+    else
+        btn.BackgroundColor3 = Color3.fromRGB(40, 40, 60) -- Azul escuro
+    end
+    
+    btn.Text = remote.Name
+    btn.TextColor3 = Color3.new(1, 1, 1)
+    btn.Font = Enum.Font.Gotham
+    btn.TextSize = 11
+    btn.TextTruncate = Enum.TextTruncate.AtEnd
+    
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, 4)
+    c.Parent = btn
+
+    btn.MouseButton1Click:Connect(function()
+        print("Executando: " .. remote:GetFullName())
+        if remote:IsA("RemoteFunction") then
+            -- Tenta executar sem argumentos (como o CheckRevive)
+            task.spawn(function() remote:InvokeServer() end)
+        else
+            -- Tenta disparar (como o CollectMoney)
+            remote:FireServer()
+        end
+    end)
+end
+
+-- VARREDURA BRUTA (VAI EM TUDO!)
+print("Iniciando Varredura Bruta...")
+local count = 0
+for _, obj in pairs(game:GetDescendants()) do
+    -- Só olha no ReplicatedStorage e no PlayerGui (onde os remotes ficam)
+    if obj:IsDescendantOf(game:GetService("ReplicatedStorage")) or obj:IsDescendantOf(game:GetService("Players").LocalPlayer.PlayerGui) then
+        if isRealRemote(obj) then
+            AddRemoteButton(obj)
+            count = count + 1
+        end
+    end
+end
+
+Title.Text = "SCANNER: " .. count .. " REMOTES"
+Scroll.CanvasSize = UDim2.new(0, 0, 0, UIList.AbsoluteContentSize.Y)
+print("Varredura concluída! " .. count .. " remotes achados.")

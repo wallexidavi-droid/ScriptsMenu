@@ -1,0 +1,111 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+local player = Players.LocalPlayer
+local character = player.Character or player.CharacterAdded:Wait()
+local root = character:WaitForChild("HumanoidRootPart")
+local humanoid = character:WaitForChild("Humanoid")
+
+local active = false
+local ballPart = nil
+
+-- --- FUNÇÃO DA BOLA AZUL (PERSONAGEM NORMAL) ---
+local function toggleBall(state)
+    if state then
+        if not ballPart then
+            ballPart = Instance.new("Part")
+            ballPart.Name = "BolaEffect"
+            ballPart.Shape = Enum.PartType.Ball
+            ballPart.Size = Vector3.new(5.5, 5.5, 5.5) -- Tamanho menor e ajustado
+            ballPart.Color = Color3.fromRGB(0, 200, 255)
+            ballPart.Transparency = 0.6 -- Transparência para você se ver dentro
+            ballPart.Material = Enum.Material.ForceField
+            ballPart.CanCollide = true
+            ballPart.Massless = true
+            ballPart.Parent = character
+            
+            local weld = Instance.new("Weld")
+            weld.Part0 = root
+            weld.Part1 = ballPart
+            weld.Parent = ballPart
+        end
+    else
+        if ballPart then
+            ballPart:Destroy()
+            ballPart = nil
+        end
+    end
+end
+
+-- --- GUI ESTILIZADA ---
+local screenGui = Instance.new("ScreenGui", player.PlayerGui)
+screenGui.ResetOnSpawn = false
+
+local mainFrame = Instance.new("Frame", screenGui)
+mainFrame.Size = UDim2.new(0, 160, 0, 50)
+mainFrame.Position = UDim2.new(0.05, 0, 0.4, 0)
+mainFrame.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+mainFrame.BorderSizePixel = 0
+
+local uiCorner = Instance.new("UICorner", mainFrame)
+uiCorner.CornerRadius = UDim.new(0, 12)
+
+local uiGradient = Instance.new("UIGradient", mainFrame)
+uiGradient.Color = ColorSequence.new({
+    ColorSequenceKeypoint.new(0, Color3.fromRGB(40, 40, 40)),
+    ColorSequenceKeypoint.new(1, Color3.fromRGB(20, 20, 20))
+})
+
+local btn = Instance.new("TextButton", mainFrame)
+btn.Size = UDim2.new(1, 0, 1, 0)
+btn.BackgroundTransparency = 1
+btn.Text = "ATIVAR BOLA"
+btn.TextColor3 = Color3.fromRGB(0, 255, 255)
+btn.Font = Enum.Font.GothamBold
+btn.TextSize = 14
+
+-- Efeito de clique no botão
+btn.MouseButton1Click:Connect(function()
+    active = not active
+    toggleBall(active)
+    
+    if active then
+        btn.Text = "BOLA: ON"
+        btn.TextColor3 = Color3.fromRGB(0, 255, 150)
+    else
+        btn.Text = "BOLA: OFF"
+        btn.TextColor3 = Color3.fromRGB(255, 50, 50)
+        if humanoid.PlatformStand then
+            humanoid.PlatformStand = false
+            humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
+        end
+    end
+end)
+
+-- --- LOOP DE MOVIMENTO ---
+RunService.Heartbeat:Connect(function()
+    if active and root then
+        humanoid.PlatformStand = true
+        
+        -- Raycast para altura suave
+        local ray = Ray.new(root.Position, Vector3.new(0, -50, 0))
+        local _, pos = workspace:FindPartOnRay(ray, character)
+        local targetY = pos.Y + 5 -- Altura em que a bola flutua
+        
+        -- Movimento de CFrame (Giro + Flutuação)
+        root.CFrame = CFrame.new(root.Position.X, math.lerp(root.Position.Y, targetY, 0.1), root.Position.Z) 
+                      * (root.CFrame - root.CFrame.Position) 
+                      * CFrame.Angles(0.08, 0.05, 0.03)
+        
+        -- Mantém a inércia horizontal mas trava a vertical para não cair
+        root.AssemblyLinearVelocity = Vector3.new(root.AssemblyLinearVelocity.X, 0, root.AssemblyLinearVelocity.Z)
+    end
+end)
+
+-- Reset ao morrer
+player.CharacterAdded:Connect(function(char)
+    character = char
+    root = char:WaitForChild("HumanoidRootPart")
+    humanoid = char:WaitForChild("Humanoid")
+    active = false
+end)

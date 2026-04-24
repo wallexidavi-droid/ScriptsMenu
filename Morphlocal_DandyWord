@@ -1,0 +1,238 @@
+local player = game.Players.LocalPlayer
+local character = player.Character or player.CharacterAdded:Wait()
+local replicated = game:GetService("ReplicatedStorage")
+local runService = game:GetService("RunService")
+local uis = game:GetService("UserInputService")
+
+-- DATABASE
+local skinDataPath = replicated:WaitForChild("SharedData"):WaitForChild("SkinData")
+
+-- --- SISTEMA DE CONFIGURAÇÃO (DELTA) ---
+local FILE_NAME = "EngineeringConfig.json"
+local function save(val)
+    if writefile then writefile(FILE_NAME, game:GetService("HttpService"):JSONEncode({Scale = val})) end
+end
+local function load()
+    if isfile and isfile(FILE_NAME) then
+        local s, data = pcall(function() return game:GetService("HttpService"):JSONDecode(readfile(FILE_NAME)) end)
+        if s then return data.Scale or 1 end
+    end
+    return 1
+end
+
+-- --- INTERFACE V25 (ESTÁVEL) ---
+local ScreenGui = game.CoreGui:FindFirstChild("EngineerGui") or Instance.new("ScreenGui", game.CoreGui)
+ScreenGui.Name = "EngineerGui"
+
+local MainFrame = Instance.new("Frame", ScreenGui)
+MainFrame.Name = "MainFrame"
+MainFrame.Size = UDim2.new(0, 380, 0, 480)
+MainFrame.Position = UDim2.new(0.5, -190, 0.5, -240)
+MainFrame.BackgroundColor3 = Color3.fromRGB(10, 12, 15)
+MainFrame.BorderSizePixel = 0
+MainFrame.Visible = false
+Instance.new("UIStroke", MainFrame).Color = Color3.fromRGB(0, 170, 255)
+
+local UIScale = Instance.new("UIScale", MainFrame)
+UIScale.Scale = load()
+
+-- Arrastar (Draggable)
+local function makeDraggable(obj)
+    local dragging, dragInput, dragStart, startPos
+    obj.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true dragStart = input.Position startPos = obj.Position
+        end
+    end)
+    uis.InputChanged:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+            local delta = input.Position - dragStart
+            obj.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+        end
+    end)
+    uis.InputEnded:Connect(function() dragging = false end)
+end
+
+-- Header & Search
+local Header = Instance.new("Frame", MainFrame)
+Header.Size = UDim2.new(1, 0, 0, 35)
+Header.BackgroundColor3 = Color3.fromRGB(0, 170, 255)
+
+local SearchContainer = Instance.new("Frame", MainFrame)
+SearchContainer.Size = UDim2.new(0.9, 0, 0, 35)
+SearchContainer.Position = UDim2.new(0.05, 0, 0.1, 0)
+SearchContainer.BackgroundTransparency = 1
+
+local BackBtn = Instance.new("TextButton", SearchContainer)
+BackBtn.Size = UDim2.new(0, 35, 1, 0)
+BackBtn.Text = "<"
+BackBtn.Visible = false
+BackBtn.BackgroundColor3 = Color3.fromRGB(30, 35, 40)
+BackBtn.TextColor3 = Color3.fromRGB(0, 170, 255)
+BackBtn.Font = Enum.Font.Code
+
+local SearchBar = Instance.new("TextBox", SearchContainer)
+SearchBar.Size = UDim2.new(1, 0, 1, 0)
+SearchBar.Position = UDim2.new(0, 0, 0, 0)
+SearchBar.Text = ""
+SearchBar.PlaceholderText = "> DATABASE_RESTORED..."
+SearchBar.BackgroundColor3 = Color3.fromRGB(5, 5, 5)
+SearchBar.TextColor3 = Color3.new(1, 1, 1)
+SearchBar.Font = Enum.Font.Code
+Instance.new("UIStroke", SearchBar).Color = Color3.fromRGB(0, 170, 255)
+
+-- Scroll automático
+local ScrollFrame = Instance.new("ScrollingFrame", MainFrame)
+ScrollFrame.Size = UDim2.new(0.9, 0, 0.55, 0)
+ScrollFrame.Position = UDim2.new(0.05, 0, 0.22, 0)
+ScrollFrame.BackgroundTransparency = 1
+ScrollFrame.ScrollBarThickness = 4
+ScrollFrame.CanvasSize = UDim2.new(0, 0, 0, 0)
+
+local UIListLayout = Instance.new("UIListLayout", ScrollFrame)
+UIListLayout.Padding = UDim.new(0, 5)
+UIListLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+    ScrollFrame.CanvasSize = UDim2.new(0, 0, 0, UIListLayout.AbsoluteContentSize.Y + 10)
+end)
+
+-- Slider e Toggle
+local SliderBack = Instance.new("Frame", MainFrame)
+SliderBack.Size = UDim2.new(0.7, 0, 0, 4)
+SliderBack.Position = UDim2.new(0.15, 0, 0.9, 0)
+SliderBack.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+
+local SliderBtn = Instance.new("TextButton", SliderBack)
+SliderBtn.Size = UDim2.new(0, 18, 0, 18)
+SliderBtn.Position = UDim2.new((UIScale.Scale - 0.5), 0, 0.5, -9)
+SliderBtn.BackgroundColor3 = Color3.fromRGB(0, 170, 255)
+SliderBtn.Text = ""
+Instance.new("UICorner", SliderBtn).CornerRadius = UDim.new(1,0)
+
+local slideDragging = false
+SliderBtn.InputBegan:Connect(function(input) if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then slideDragging = true end end)
+uis.InputEnded:Connect(function() slideDragging = false end)
+uis.InputChanged:Connect(function(input)
+    if slideDragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        local pos = math.clamp((input.Position.X - SliderBack.AbsolutePosition.X) / SliderBack.AbsoluteSize.X, 0, 1)
+        SliderBtn.Position = UDim2.new(pos, 0, 0.5, -9)
+        local newScale = 0.5 + pos UIScale.Scale = newScale save(newScale)
+    end
+end)
+
+local ToggleButton = Instance.new("ImageButton", ScreenGui)
+ToggleButton.Size = UDim2.new(0, 75, 0, 75)
+ToggleButton.Position = UDim2.new(0, 20, 0.7, 0)
+ToggleButton.Image = "rbxassetid://7059346373"
+ToggleButton.BackgroundColor3 = Color3.fromRGB(15, 17, 20)
+ToggleButton.ImageColor3 = Color3.fromRGB(0, 170, 255)
+Instance.new("UIStroke", ToggleButton).Color = Color3.fromRGB(0, 170, 255)
+Instance.new("UICorner", ToggleButton).CornerRadius = UDim.new(0, 12)
+makeDraggable(MainFrame)
+makeDraggable(ToggleButton)
+
+-- --- LÓGICA DE SPAWN (VOLTANDO AO QUE FUNCIONA) ---
+local conexaoRender = nil
+local backupAtual = nil
+
+local function simpleClean(obj)
+    if obj:IsA("BasePart") then
+        obj.CanCollide = false
+        obj.CanTouch = false
+        obj.CanQuery = false
+        obj.Massless = true
+    end
+    for _, child in pairs(obj:GetChildren()) do simpleClean(child) end
+end
+
+local function spawnPuppet(charName, skinName)
+    if conexaoRender then conexaoRender:Disconnect() end
+    if backupAtual then backupAtual:Destroy() end
+
+    local sucesso, objetoOriginal = pcall(function()
+        return replicated:WaitForChild("Events"):WaitForChild("CreateTowerClone"):InvokeServer(charName, skinName)
+    end)
+
+    if sucesso and objetoOriginal then
+        objetoOriginal.Archivable = true
+        local backup = objetoOriginal:Clone()
+        backup.Parent = character
+        backupAtual = backup
+        
+        simpleClean(backup)
+
+        local bHum = backup:FindFirstChildOfClass("Humanoid")
+        local bAnims = backup:WaitForChild("Animations", 5)
+        local rHum = character:WaitForChild("Humanoid")
+
+        conexaoRender = runService.RenderStepped:Connect(function()
+            for _, v in pairs(character:GetDescendants()) do
+                if (v:IsA("BasePart") or v:IsA("Decal")) and not v:IsDescendantOf(backup) then 
+                    v.Transparency = 1 
+                end
+            end
+            
+            if backup.PrimaryPart and character:FindFirstChild("HumanoidRootPart") then
+                backup:PivotTo(character.HumanoidRootPart.CFrame)
+            end
+            
+            if bHum and bAnims and rHum then
+                local anim = (rHum.MoveDirection.Magnitude > 0) and ((rHum.WalkSpeed > 20 and bAnims:FindFirstChild("Run", true)) and "Run" or "Walk") or "Idle"
+                local target = bAnims:FindFirstChild(anim, true)
+                if target then
+                    local track = nil
+                    for _, t in pairs(bHum:GetPlayingAnimationTracks()) do
+                        if t.Animation.AnimationId == target.AnimationId then track = t else t:Stop(0.1) end
+                    end
+                    if not track then bHum:LoadAnimation(target):Play() end
+                end
+            end
+        end)
+    end
+end
+
+-- --- NAVEGAÇÃO ---
+local function clear() for _, c in pairs(ScrollFrame:GetChildren()) do if c:IsA("TextButton") then c:Destroy() end end end
+
+local function createBtn(name, cb)
+    local b = Instance.new("TextButton", ScrollFrame)
+    b.Size = UDim2.new(1, -10, 0, 42)
+    b.Text = "[ " .. name:upper() .. " ]"
+    b.BackgroundColor3 = Color3.fromRGB(25, 28, 32)
+    b.TextColor3 = Color3.new(1,1,1)
+    b.Font = Enum.Font.Code
+    b.MouseButton1Click:Connect(cb)
+end
+
+function showSkins(folderName)
+    clear()
+    BackBtn.Visible = true
+    SearchBar.Size = UDim2.new(1, -45, 1, 0)
+    SearchBar.Position = UDim2.new(0, 45, 0, 0)
+    
+    createBtn("Normal", function() spawnPuppet(folderName, "Normal") end)
+    local folder = skinDataPath:FindFirstChild(folderName)
+    if folder then
+        for _, item in pairs(folder:GetChildren()) do
+            if item.Name ~= "Normal" then createBtn(item.Name, function() spawnPuppet(folderName, item.Name) end) end
+        end
+    end
+end
+
+function showChars()
+    clear()
+    BackBtn.Visible = false
+    SearchBar.Size = UDim2.new(1, 0, 1, 0)
+    SearchBar.Position = UDim2.new(0, 0, 0, 0)
+    for _, item in pairs(skinDataPath:GetChildren()) do
+        createBtn(item.Name, function() showSkins(item.Name) end)
+    end
+end
+
+ToggleButton.MouseButton1Click:Connect(function() MainFrame.Visible = not MainFrame.Visible if MainFrame.Visible then showChars() end end)
+BackBtn.MouseButton1Click:Connect(showChars)
+SearchBar:GetPropertyChangedSignal("Text"):Connect(function()
+    local t = SearchBar.Text:lower()
+    for _, b in pairs(ScrollFrame:GetChildren()) do if b:IsA("TextButton") then b.Visible = (t == "" or b.Text:lower():find(t)) end end
+end)
+
+showChars()

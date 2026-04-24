@@ -1,0 +1,82 @@
+-- LocalScript - Versão "Congelado no Ar"
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local player = Players.LocalPlayer
+local camera = workspace.CurrentCamera
+local character = player.Character or player.CharacterAdded:Wait()
+local root = character:WaitForChild("HumanoidRootPart")
+local humanoid = character:WaitForChild("Humanoid")
+
+-- Variáveis de controle
+local active = false
+local speed = 2 
+local lockedHeight = 0 -- Variável para travar a altura
+
+-- --- GUI ---
+local screenGui = Instance.new("ScreenGui", player:WaitForChild("PlayerGui"))
+screenGui.ResetOnSpawn = false
+
+local btn = Instance.new("TextButton", screenGui)
+btn.Size = UDim2.new(0, 140, 0, 50)
+btn.Position = UDim2.new(0.05, 0, 0.4, 0)
+btn.Text = "FLY: OFF"
+btn.BackgroundColor3 = Color3.fromRGB(40, 40, 40)
+btn.TextColor3 = Color3.new(1, 1, 1)
+btn.Font = Enum.Font.SourceSansBold
+Instance.new("UICorner", btn)
+
+-- --- LÓGICA ---
+
+btn.MouseButton1Click:Connect(function()
+	active = not active
+	btn.Text = active and "FLY: ATIVO" or "FLY: OFF"
+	btn.BackgroundColor3 = active and Color3.fromRGB(0, 200, 100) or Color3.fromRGB(200, 0, 0)
+	
+	if active then
+		lockedHeight = root.Position.Y -- Salva a altura onde você ligou o fly
+		humanoid:ChangeState(Enum.HumanoidStateType.Physics)
+	else
+		humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
+	end
+end)
+
+RunService.RenderStepped:Connect(function()
+	if active and root then
+		-- MATA A GRAVIDADE (Força a velocidade ser zero em tudo)
+		root.AssemblyLinearVelocity = Vector3.zero
+		root.AssemblyAngularVelocity = Vector3.zero
+		
+		local moveDir = Vector3.zero
+		
+		-- PC (Teclado)
+		if UserInputService:IsKeyDown(Enum.KeyCode.W) then moveDir += camera.CFrame.LookVector end
+		if UserInputService:IsKeyDown(Enum.KeyCode.S) then moveDir -= camera.CFrame.LookVector end
+		if UserInputService:IsKeyDown(Enum.KeyCode.A) then moveDir -= camera.CFrame.RightVector end
+		if UserInputService:IsKeyDown(Enum.KeyCode.D) then moveDir += camera.CFrame.RightVector end
+		
+		-- Mobile (Joystick)
+		if moveDir.Magnitude == 0 and humanoid.MoveDirection.Magnitude > 0 then
+			local joyDir = humanoid.MoveDirection
+			moveDir = (camera.CFrame.LookVector * joyDir.Z * -1) + (camera.CFrame.RightVector * joyDir.X)
+		end
+		
+		if moveDir.Magnitude > 0 then
+			-- Se está se movendo, atualizamos a posição e a altura travada
+			local newPos = root.Position + (moveDir.Unit * speed)
+			root.CFrame = CFrame.new(newPos, newPos + camera.CFrame.LookVector * 5)
+			lockedHeight = root.Position.Y -- Atualiza a altura enquanto voa
+		else
+			-- SE PARAR: Forçamos o CFrame a manter a altura exata (lockedHeight)
+			-- Isso impede que ele fique "abaixando" sozinho
+			root.CFrame = CFrame.new(Vector3.new(root.Position.X, lockedHeight, root.Position.Z), root.Position + camera.CFrame.LookVector * 5)
+		end
+	end
+end)
+
+-- Reset ao morrer
+player.CharacterAdded:Connect(function(char)
+	character, root, humanoid = char, char:WaitForChild("HumanoidRootPart"), char:WaitForChild("Humanoid")
+	active = false
+end)

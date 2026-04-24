@@ -1,0 +1,44 @@
+-- LocalScript
+local Players = game:GetService("Players")
+local player = Players.LocalPlayer
+
+local function setupCharacter(character)
+    -- Pega o Humanoid
+    local humanoid = character:WaitForChild("Humanoid")
+
+    -- Loop para manter WalkSpeed
+    spawn(function()
+        while character.Parent do
+            humanoid.WalkSpeed = 30
+            task.wait(0.1)
+        end
+    end)
+
+    -- Procura a animação Decode
+    local animation = character:FindFirstChild("Decode")
+    if not animation then
+        for _, descendant in pairs(character:GetDescendants()) do
+            if descendant:IsA("Animation") and descendant.Name == "Decode" then
+                animation = descendant
+                break
+            end
+        end
+    end
+
+    -- Executa a animação em loop
+    if animation and humanoid then
+        local animTrack = humanoid:LoadAnimation(animation)
+        animTrack.Looped = true
+        animTrack:Play()
+        print("🎬 Animação Decode em execução!")
+    end
+end
+
+-- Espera o personagem existir
+local character = player.Character or player.CharacterAdded:Wait()
+setupCharacter(character)
+
+-- Reconecta caso respawn
+player.CharacterAdded:Connect(function(newChar)
+    setupCharacter(newChar)
+end)

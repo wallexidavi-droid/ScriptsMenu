@@ -1,0 +1,104 @@
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+local player = Players.LocalPlayer
+local character = player.Character or player.CharacterAdded:Wait()
+local root = character:WaitForChild("HumanoidRootPart")
+local humanoid = character:WaitForChild("Humanoid")
+
+local active = false
+local floatHeight = 7 
+
+-- --- HITBOX NOS OUTROS (VIGIA TODO MUNDO) ---
+local function aplicarHitbox(outroPlayer)
+    if outroPlayer == player then return end
+    local function criarCaixa(char)
+        local torso = char:WaitForChild("HumanoidRootPart", 10) -- Espera carregar
+        if torso then
+            if char:FindFirstChild("HitboxQuadrada") then char.HitboxQuadrada:Destroy() end
+            
+            local hb = Instance.new("Part")
+            hb.Name = "HitboxQuadrada"
+            hb.Size = Vector3.new(5, 7, 5)
+            hb.Transparency = 1 
+            hb.CanCollide = true
+            hb.CollisionGroupId = 0 
+            hb.Parent = char
+            
+            local weld = Instance.new("WeldConstraint", hb)
+            weld.Part0 = hb 
+            weld.Part1 = torso
+        end
+    end
+    if outroPlayer.Character then criarCaixa(outroPlayer.Character) end
+    outroPlayer.CharacterAdded:Connect(criarCaixa)
+end
+
+-- Ativa para quem já está e para quem entrar depois
+for _, p in pairs(Players:GetPlayers()) do aplicarHitbox(p) end
+Players.PlayerAdded:Connect(aplicarHitbox)
+
+-- --- GUI BLINDADA (FICA NA FRENTE DE TUDO) ---
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "BalloonGui_Final"
+screenGui.Parent = player.PlayerGui
+screenGui.ResetOnSpawn = false
+screenGui.DisplayOrder = 999999999 -- MÁXIMA PRIORIDADE
+screenGui.IgnoreGuiInset = true
+
+local main = Instance.new("Frame", screenGui)
+main.Size = UDim2.new(0, 150, 0, 70)
+main.Position = UDim2.new(0.05, 0, 0.4, 0)
+main.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+Instance.new("UICorner", main)
+
+local btn = Instance.new("TextButton", main)
+btn.Size = UDim2.new(0.9, 0, 0.8, 0)
+btn.Position = UDim2.new(0.05, 0, 0.1, 0)
+btn.Text = "BALÃO: OFF"
+btn.BackgroundColor3 = Color3.fromRGB(150, 0, 0)
+btn.TextColor3 = Color3.new(1, 1, 1)
+btn.Font = Enum.Font.SourceSansBold
+btn.TextScaled = true
+Instance.new("UICorner", btn)
+
+-- --- SEU LOOP ORIGINAL (MOVIMENTO 100% IGUAL) ---
+RunService.Heartbeat:Connect(function()
+    if active then
+        humanoid.PlatformStand = true 
+        
+        for _, part in pairs(character:GetChildren()) do
+            if part:IsA("BasePart") then 
+                part.CanCollide = true 
+                part.CollisionGroupId = 0 
+            end
+        end
+        
+        local ray = Ray.new(root.Position, Vector3.new(0, -50, 0))
+        local part, pos = workspace:FindPartOnRay(ray, character)
+        local groundLevel = pos.Y
+        
+        local targetY = groundLevel + floatHeight
+        local newPos = Vector3.new(root.Position.X, math.lerp(root.Position.Y, targetY, 0.1), root.Position.Z)
+        
+        root.CFrame = CFrame.new(newPos) * (root.CFrame - root.CFrame.Position) * CFrame.Angles(0.05, 0.08, 0.03)
+        
+        -- Sua velocidade com inércia (IMPULSO)
+        root.AssemblyLinearVelocity = Vector3.new(root.AssemblyLinearVelocity.X, 0, root.AssemblyLinearVelocity.Z)
+    else
+        if humanoid.PlatformStand then
+            humanoid.PlatformStand = false
+            humanoid:ChangeState(Enum.HumanoidStateType.GettingUp)
+        end
+    end
+end)
+
+btn.MouseButton1Click:Connect(function()
+    active = not active
+    btn.Text = active and "BALÃO: ON" or "BALÃO: OFF"
+    btn.BackgroundColor3 = active and Color3.fromRGB(0, 150, 0) or Color3.fromRGB(150, 0, 0)
+end)
+
+player.CharacterAdded:Connect(function(char)
+    character, root, humanoid = char, char:WaitForChild("HumanoidRootPart"), char:WaitForChild("Humanoid")
+end)

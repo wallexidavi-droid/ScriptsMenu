@@ -1,0 +1,72 @@
+local workspace = game:GetService("Workspace")
+local currentRoom = workspace:WaitForChild("CurrentRoom")
+
+-- Pasta destino
+local clonedFolder = workspace:FindFirstChild("ClonedMAP")
+if not clonedFolder then
+	clonedFolder = Instance.new("Folder")
+	clonedFolder.Name = "ClonedMAP"
+	clonedFolder.Parent = workspace
+end
+
+-- Configuração
+local TEMPO_SEM_MUDANCA = 1.5 -- segundos sem adicionar nada = mapa pronto
+
+-- Evita copiar duas vezes
+local copiados = {}
+
+-- Espera o mapa "ficar quieto"
+local function waitMapReady(map)
+	local lastChange = os.clock()
+
+	-- Detecta QUALQUER adição
+	local conn1 = map.ChildAdded:Connect(function()
+		lastChange = os.clock()
+	end)
+
+	local conn2 = map.DescendantAdded:Connect(function()
+		lastChange = os.clock()
+	end)
+
+	-- Espera até parar de mudar
+	while true do
+		task.wait(0.1)
+		if os.clock() - lastChange >= TEMPO_SEM_MUDANCA then
+			break
+		end
+	end
+
+	conn1:Disconnect()
+	conn2:Disconnect()
+end
+
+-- Copia o mapa inteiro UMA VEZ
+local function copyWholeMap(map)
+	if copiados[map] then return end
+	copiados[map] = true
+
+	local clone = map:Clone()
+	clone.Parent = clonedFolder
+end
+
+-- Observa mapas
+local function watchMap(map)
+	task.spawn(function()
+		waitMapReady(map)
+		copyWholeMap(map)
+	end)
+end
+
+-- Mapas já existentes
+for _, obj in ipairs(currentRoom:GetChildren()) do
+	if obj:IsA("Model") then
+		watchMap(obj)
+	end
+end
+
+-- Mapas novos
+currentRoom.ChildAdded:Connect(function(obj)
+	if obj:IsA("Model") then
+		watchMap(obj)
+	end
+end)

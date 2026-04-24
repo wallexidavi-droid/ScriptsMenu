@@ -1,0 +1,178 @@
+-- SCRIPT COM RASTREAMENTO DE ANIMAÇÃO EM TEMPO REAL
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+local player = Players.LocalPlayer
+local character = player.Character or player.CharacterAdded:Wait()
+local root = character:WaitForChild("HumanoidRootPart")
+local myHum = character:WaitForChild("Humanoid")
+
+local allTargets = {} 
+local currentIndex = 1
+local isFollowing = false
+local copyAnimActive = false
+local currentTrack = nil -- Guarda a animação que você está imitando agora
+local lastAnimId = ""    -- Guarda o ID para saber quando o alvo trocou de animação
+
+local offX, offY, offZ = 0, 8, 0
+local filterMode = 1 
+local filterNames = {"MODO: TODOS", "MODO: PLAYERS", "MODO: NPCs"}
+
+-- --- INTERFACE ---
+local screenGui = Instance.new("ScreenGui", player.PlayerGui)
+local main = Instance.new("Frame", screenGui)
+main.Size = UDim2.new(0, 260, 0, 380)
+main.Position = UDim2.new(0.5, -130, 0.3, 0)
+main.BackgroundColor3 = Color3.fromRGB(15, 15, 15)
+main.BorderSizePixel = 2
+main.Active = true
+main.Draggable = true
+
+local function createBtn(text, pos, size, color)
+    local b = Instance.new("TextButton", main)
+    b.Text = text; b.Position = pos; b.Size = size
+    b.BackgroundColor3 = color or Color3.fromRGB(45, 45, 45)
+    b.TextColor3 = Color3.new(1, 1, 1); b.Font = Enum.Font.SourceSansBold
+    b.BorderSizePixel = 0
+    return b
+end
+
+local title = Instance.new("TextLabel", main)
+title.Size = UDim2.new(1, 0, 0, 35); title.Text = "< SELECIONE O ALVO >"
+title.TextColor3 = Color3.new(1, 1, 1); title.BackgroundTransparency = 1
+title.Font = Enum.Font.SourceSansBold
+
+local btnFilter = createBtn("MODO: TODOS", UDim2.new(0.05, 0, 0.1, 0), UDim2.new(0, 235, 0, 30), Color3.fromRGB(80, 40, 120))
+local btnPrev = createBtn("<", UDim2.new(0.05, 0, 0.2, 0), UDim2.new(0, 45, 0, 45))
+local btnNext = createBtn(">", UDim2.new(0.78, 0, 0.2, 0), UDim2.new(0, 45, 0, 45))
+local btnStop = createBtn("PARAR TUDO", UDim2.new(0.25, 0, 0.2, 0), UDim2.new(0, 133, 0, 45), Color3.fromRGB(180, 0, 0))
+local btnCopy = createBtn("COPIAR ANIMAÇÃO: OFF", UDim2.new(0.05, 0, 0.34, 0), UDim2.new(0, 235, 0, 35), Color3.fromRGB(60, 60, 60))
+
+local bUp = createBtn("SUBIR", UDim2.new(0.05, 0, 0.52, 0), UDim2.new(0, 115, 0, 30), Color3.fromRGB(0, 100, 200))
+local bDown = createBtn("DESCER", UDim2.new(0.52, 0, 0.52, 0), UDim2.new(0, 115, 0, 30), Color3.fromRGB(0, 100, 200))
+local bFront = createBtn("FRENTE", UDim2.new(0.32, 0, 0.62, 0), UDim2.new(0, 90, 0, 35))
+local bBack = createBtn("TRÁS", UDim2.new(0.32, 0, 0.82, 0), UDim2.new(0, 90, 0, 35))
+local bLeft = createBtn("ESQ", UDim2.new(0.05, 0, 0.72, 0), UDim2.new(0, 65, 0, 35))
+local bRight = createBtn("DIR", UDim2.new(0.7, 0, 0.72, 0), UDim2.new(0, 65, 0, 35))
+local bReset = createBtn("RESET", UDim2.new(0.32, 0, 0.72, 0), UDim2.new(0, 90, 0, 35), Color3.fromRGB(100, 20, 20))
+
+-- --- LÓGICA DE "OLHAR O TEMPO TODO" (LOOP DE VERIFICAÇÃO) ---
+local function syncAnims(targetHrp)
+    if not copyAnimActive then return end
+    local tHum = targetHrp.Parent:FindFirstChildOfClass("Humanoid")
+    if not tHum then return end
+
+    -- Desliga o seu boneco para ele não tentar lutar contra a animação copiada
+    local animS = character:FindFirstChild("Animate")
+    if animS then animS.Disabled = true end
+
+    local tTracks = tHum:GetPlayingAnimationTracks()
+    local topTrack = nil
+    
+    -- Pega a animação mais importante que o alvo está fazendo agora
+    for _, tr in pairs(tTracks) do
+        if not topTrack or tr.Priority.Value >= topTrack.Priority.Value then
+            topTrack = tr
+        end
+    end
+
+    if topTrack then
+        local newId = topTrack.Animation.AnimationId
+        
+        -- SE O ID MUDOU (Ele parou de Idle e começou Run, por exemplo)
+        if newId ~= lastAnimId then
+            lastAnimId = newId
+            
+            -- Para a sua animação anterior
+            if currentTrack then currentTrack:Stop(0) end
+            
+            -- Carrega e dá play na nova NA HORA
+            local s, newTr = pcall(function() return myHum:LoadAnimation(topTrack.Animation) end)
+            if s and newTr then
+                newTr.Priority = Enum.AnimationPriority.Action
+                newTr:Play()
+                currentTrack = newTr
+            end
+        end
+    else
+        -- Se o alvo não está fazendo NADA, você para também
+        if currentTrack then 
+            currentTrack:Stop(0.1) 
+            currentTrack = nil
+            lastAnimId = ""
+        end
+    end
+end
+
+local function stopAll()
+    isFollowing = false; copyAnimActive = false
+    btnCopy.Text = "COPIAR ANIMAÇÃO: OFF"
+    btnCopy.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
+    if currentTrack then currentTrack:Stop() currentTrack = nil end
+    lastAnimId = ""
+    local animS = character:FindFirstChild("Animate")
+    if animS then animS.Disabled = false end
+    title.Text = "< PARADO >"
+end
+
+-- --- BUSCA E CLIQUES (IGUAL AO SEU) ---
+local function updateTargets()
+    allTargets = {}
+    for _, obj in pairs(workspace:GetDescendants()) do
+        if obj:IsA("Humanoid") and obj.Parent:IsA("Model") and obj.Parent ~= character then
+            local model = obj.Parent
+            local hrp = model:FindFirstChild("HumanoidRootPart")
+            if hrp then
+                local isP = Players:GetPlayerFromCharacter(model)
+                if filterMode == 1 then table.insert(allTargets, {Name = (isP and isP.Name or model.Name), Instance = hrp})
+                elseif filterMode == 2 and isP then table.insert(allTargets, {Name = isP.Name, Instance = hrp})
+                elseif filterMode == 3 and not isP then table.insert(allTargets, {Name = "[NPC] "..model.Name, Instance = hrp}) end
+            end
+        end
+    end
+end
+
+btnFilter.MouseButton1Click:Connect(function()
+    filterMode = filterMode % 3 + 1; btnFilter.Text = filterNames[filterMode]; updateTargets(); currentIndex = 1
+end)
+
+btnCopy.MouseButton1Click:Connect(function()
+    copyAnimActive = not copyAnimActive
+    btnCopy.Text = copyAnimActive and "COPIAR ANIMAÇÃO: ON" or "COPIAR ANIMAÇÃO: OFF"
+    btnCopy.BackgroundColor3 = copyAnimActive and Color3.fromRGB(0, 180, 100) or Color3.fromRGB(60, 60, 60)
+    if not copyAnimActive then stopAll() end
+end)
+
+btnNext.MouseButton1Click:Connect(function()
+    updateTargets()
+    if #allTargets > 0 then isFollowing = true; currentIndex = currentIndex % #allTargets + 1; title.Text = "< "..allTargets[currentIndex].Name.." >" end
+end)
+
+btnPrev.MouseButton1Click:Connect(function()
+    updateTargets()
+    if #allTargets > 0 then isFollowing = true; currentIndex = currentIndex - 1; if currentIndex < 1 then currentIndex = #allTargets end; title.Text = "< "..allTargets[currentIndex].Name.." >" end
+end)
+
+btnStop.MouseButton1Click:Connect(stopAll)
+
+-- D-PAD
+bUp.MouseButton1Click:Connect(function() offY = offY + 2 end)
+bDown.MouseButton1Click:Connect(function() offY = offY - 2 end)
+bFront.MouseButton1Click:Connect(function() offZ = offZ - 2 end)
+bBack.MouseButton1Click:Connect(function() offZ = offZ + 2 end)
+bLeft.MouseButton1Click:Connect(function() offX = offX - 2 end)
+bRight.MouseButton1Click:Connect(function() offX = offX + 2 end)
+bReset.MouseButton1Click:Connect(function() offX, offY, offZ = 0, 8, 0 end)
+
+RunService.Heartbeat:Connect(function()
+    if isFollowing and allTargets[currentIndex] then
+        local target = allTargets[currentIndex].Instance
+        if target and target.Parent then
+            root.CFrame = target.CFrame * CFrame.new(offX, offY, offZ)
+            root.AssemblyLinearVelocity = Vector3.new(0,0,0)
+            syncAnims(target)
+        end
+    end
+end)
+
+updateTargets()

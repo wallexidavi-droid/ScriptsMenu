@@ -1,0 +1,160 @@
+-- CYBERDECK V20 (SEARCH + AGGRESSIVE CLEAN)
+local player = game.Players.LocalPlayer
+local pGui = player:WaitForChild("PlayerGui")
+
+-- 1. LIMPEZA TOTAL DE QUALQUER VERSÃO ANTERIOR
+for _, old in pairs(pGui:GetChildren()) do
+    if old.Name:find("CyberAnim") then 
+        old:Destroy() 
+    end
+end
+
+local char = player.Character or player.CharacterAdded:Wait()
+local hum = char:WaitForChild("Humanoid")
+local animator = hum:WaitForChild("Animator")
+local UIS = game:GetService("UserInputService")
+
+local animSequence = {}
+local scannedIds = {} 
+local entryButtons = {} 
+local allEntries = {} -- Para o filtro de pesquisa
+local isPlayingSequence = false
+local currentSpeed = 1
+
+local ACCENT = Color3.fromRGB(0, 255, 100)
+local BG = Color3.fromRGB(5, 5, 5)
+
+local function playAnim(id, looped)
+    for _, track in pairs(animator:GetPlayingAnimationTracks()) do track:Stop(0.1) end
+    local anim = Instance.new("Animation")
+    anim.AnimationId = "rbxassetid://"..id:match("%d+")
+    local track = animator:LoadAnimation(anim)
+    track.Looped = looped
+    track:Play()
+    track:AdjustSpeed(currentSpeed)
+    return track
+end
+
+local sg = Instance.new("ScreenGui", pGui)
+sg.Name = "CyberAnim_V20"
+sg.ResetOnSpawn = true
+
+local dragBtn = Instance.new("TextButton", sg)
+dragBtn.Size = UDim2.new(0, 80, 0, 30); dragBtn.Position = UDim2.new(0, 50, 0, 50)
+dragBtn.Text = "ANIM_V20"; dragBtn.BackgroundColor3 = BG; dragBtn.TextColor3 = ACCENT; dragBtn.Font = Enum.Font.Code
+Instance.new("UIStroke", dragBtn).Color = ACCENT
+
+local main = Instance.new("Frame", sg)
+main.Size = UDim2.new(0, 360, 0, 500); main.Position = UDim2.new(0.5, -180, 0.5, -250)
+main.BackgroundColor3 = BG; main.Visible = false
+Instance.new("UIStroke", main).Color = ACCENT
+
+-- BARRA DE PESQUISA
+local search = Instance.new("TextBox", main)
+search.Size = UDim2.new(1, -20, 0, 35); search.Position = UDim2.new(0, 10, 0, 10)
+search.PlaceholderText = "SEARCH_ANIMATION_..."; search.Text = ""
+search.BackgroundColor3 = Color3.fromRGB(15, 15, 15); search.TextColor3 = ACCENT; search.Font = Enum.Font.Code
+Instance.new("UIStroke", search).Color = Color3.fromRGB(40, 40, 40)
+
+local scroll = Instance.new("ScrollingFrame", main)
+scroll.Size = UDim2.new(1, -20, 1, -220); scroll.Position = UDim2.new(0, 10, 0, 55)
+scroll.BackgroundTransparency = 1; scroll.ScrollBarThickness = 6; scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+local layout = Instance.new("UIListLayout", scroll)
+layout.Padding = UDim.new(0, 5); layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+    scroll.CanvasSize = UDim2.new(0, 0, 0, layout.AbsoluteContentSize.Y)
+end)
+
+local function addEntry(name, id, modelName)
+    local raw = id:match("%d+")
+    if scannedIds[raw] then return end 
+    scannedIds[raw] = true
+
+    local f = Instance.new("Frame", scroll); f.Size = UDim2.new(1, 0, 0, 55); f.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+    
+    local t = Instance.new("TextButton", f); t.Size = UDim2.new(1, -95, 0, 30); t.Position = UDim2.new(0, 8, 0, 5)
+    t.Text = modelName .. " (" .. name .. ")"; t.TextColor3 = Color3.new(1,1,1); t.Font = Enum.Font.Code; t.TextXAlignment = "Left"; t.BackgroundTransparency = 1; t.TextScaled = true
+    
+    local sq = Instance.new("TextButton", f); sq.Size = UDim2.new(0, 40, 0, 45); sq.Position = UDim2.new(1, -45, 0, 5)
+    sq.Text = "+"; sq.BackgroundColor3 = Color3.new(0,0,0); sq.TextColor3 = ACCENT; sq.Font = Enum.Font.Code
+    
+    local pl = Instance.new("TextButton", f); pl.Size = UDim2.new(0, 40, 0, 45); pl.Position = UDim2.new(1, -90, 0, 5)
+    pl.Text = "▶"; pl.BackgroundColor3 = Color3.new(0,0,0); pl.TextColor3 = ACCENT
+
+    entryButtons[raw] = sq
+    table.insert(allEntries, {Frame = f, Name = name:lower(), Model = modelName:lower()})
+
+    pl.MouseButton1Click:Connect(function() playAnim(id, true) end)
+    sq.MouseButton1Click:Connect(function()
+        local idx = table.find(animSequence, id)
+        if idx then table.remove(animSequence, idx) sq.Text = "+"
+        else table.insert(animSequence, id) sq.Text = #animSequence end
+    end)
+end
+
+-- Lógica da Pesquisa
+search:GetPropertyChangedSignal("Text"):Connect(function()
+    local q = search.Text:lower()
+    for _, item in pairs(allEntries) do
+        item.Frame.Visible = item.Name:find(q) or item.Model:find(q)
+    end
+end)
+
+task.spawn(function()
+    while task.wait(3) do
+        for _, v in pairs(game:GetDescendants()) do
+            if v:IsA("Animation") and v.AnimationId ~= "" and not v:IsDescendantOf(player) then
+                local m = v.Parent
+                while m and not m:IsA("Model") do m = m.Parent end
+                addEntry(v.Name, v.AnimationId, m and m.Name or "World")
+            end
+        end
+    end
+end)
+
+-- RODAPÉ
+local foot = Instance.new("Frame", main)
+foot.Size = UDim2.new(1, 0, 0, 130); foot.Position = UDim2.new(0, 0, 1, -130); foot.BackgroundTransparency = 1
+
+local spd = Instance.new("TextBox", foot)
+spd.Size = UDim2.new(0, 90, 0, 35); spd.Position = UDim2.new(0, 10, 0, 10)
+spd.Text = "SPD: 1.0"; spd.BackgroundColor3 = Color3.new(0,0,0); spd.TextColor3 = ACCENT; spd.Font = Enum.Font.Code; Instance.new("UIStroke", spd).Color = ACCENT
+
+local stopBtn = Instance.new("TextButton", foot)
+stopBtn.Size = UDim2.new(0, 240, 0, 35); stopBtn.Position = UDim2.new(1, -250, 0, 10)
+stopBtn.Text = "[ STOP / CLEAR ]"; stopBtn.BackgroundColor3 = Color3.fromRGB(60, 0, 0); stopBtn.TextColor3 = Color3.new(1,1,1); stopBtn.Font = Enum.Font.Code
+
+local runCombo = Instance.new("TextButton", foot)
+runCombo.Size = UDim2.new(0.95, 0, 0, 60); runCombo.Position = UDim2.new(0.025, 0, 0.45, 0)
+runCombo.Text = "> INITIALIZE_SEQUENCE_"; runCombo.BackgroundColor3 = Color3.fromRGB(0, 35, 15); runCombo.TextColor3 = ACCENT; runCombo.Font = Enum.Font.Code; runCombo.TextScaled = true
+
+-- DRAG
+local function drag(g)
+    local d, m, s
+    g.InputBegan:Connect(function(i) if i.UserInputType == Enum.UserInputType.MouseButton1 then d = true; m = i.Position; s = g.Position end end)
+    UIS.InputChanged:Connect(function(i) if d and i.UserInputType == Enum.UserInputType.MouseMovement then 
+        local delta = i.Position - m
+        g.Position = UDim2.new(s.X.Scale, s.X.Offset + delta.X, s.Y.Scale, s.Y.Offset + delta.Y)
+    end end)
+    g.InputEnded:Connect(function(i) if i.UserInputType == Enum.UserInputType.MouseButton1 then d = false end end)
+end
+drag(dragBtn); drag(main)
+
+spd.FocusLost:Connect(function() currentSpeed = tonumber(spd.Text:match("%d+%.?%d*")) or 1 end)
+stopBtn.MouseButton1Click:Connect(function()
+    isPlayingSequence = false; animSequence = {}
+    for _, t in pairs(animator:GetPlayingAnimationTracks()) do t:Stop(0.1) end
+    for _, b in pairs(entryButtons) do b.Text = "+" end
+end)
+
+runCombo.MouseButton1Click:Connect(function()
+    if isPlayingSequence or #animSequence == 0 then return end
+    isPlayingSequence = true
+    for _, id in ipairs(animSequence) do
+        if not isPlayingSequence then break end
+        local t = playAnim(id, false)
+        t.Stopped:Wait()
+    end
+    isPlayingSequence = false
+end)
+
+dragBtn.MouseButton1Click:Connect(function() main.Visible = not main.Visible end)

@@ -1,0 +1,186 @@
+-- SCRIPT COMPLETO: VOLTANDO AO SEU ESTILO ORIGINAL (D-PAD + R-PAD + FILTROS)
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+local player = Players.LocalPlayer
+local character = player.Character or player.CharacterAdded:Wait()
+local root = character:WaitForChild("HumanoidRootPart")
+local myHum = character:WaitForChild("Humanoid")
+
+-- Variáveis de Controle
+local allTargets = {} 
+local currentIndex = 1
+local isFollowing = false
+local copyAnimActive = false
+local activeTracks = {}
+
+-- Offsets
+local offX, offY, offZ = 0, 8, 0
+local rotX, rotY, rotZ = 0, 0, 0 
+
+-- Filtros
+local filterMode = 1 
+local filterNames = {"MODO: TODOS", "MODO: PLAYERS", "MODO: NPCs", "MODO: OBJETOS", "MODO: HUMANOID"}
+
+-- --- INTERFACE (VOLTANDO AO SEU ESTILO) ---
+local screenGui = Instance.new("ScreenGui", player.PlayerGui)
+local main = Instance.new("Frame", screenGui)
+main.Size = UDim2.new(0, 260, 0, 520) -- Ajustado para caber a rotação
+main.Position = UDim2.new(0.5, -130, 0.2, 0)
+main.BackgroundColor3 = Color3.fromRGB(15, 15, 15)
+main.BorderSizePixel = 2
+main.Active = true
+main.Draggable = true
+
+local function createBtn(text, pos, size, color)
+    local b = Instance.new("TextButton", main)
+    b.Text = text
+    b.Position = pos
+    b.Size = size
+    b.BackgroundColor3 = color or Color3.fromRGB(45, 45, 45)
+    b.TextColor3 = Color3.new(1, 1, 1)
+    b.Font = Enum.Font.SourceSansBold
+    b.BorderSizePixel = 0
+    return b
+end
+
+local title = Instance.new("TextLabel", main)
+title.Size = UDim2.new(1, 0, 0, 35)
+title.Text = "< SELECIONE O ALVO >"
+title.TextColor3 = Color3.new(1, 1, 1)
+title.BackgroundTransparency = 1
+title.Font = Enum.Font.SourceSansBold
+
+-- Botões de Controle Superior
+local btnFilter = createBtn("MODO: TODOS", UDim2.new(0.05, 0, 0.08, 0), UDim2.new(0, 235, 0, 30), Color3.fromRGB(80, 40, 120))
+local btnPrev = createBtn("<", UDim2.new(0.05, 0, 0.16, 0), UDim2.new(0, 45, 0, 45))
+local btnNext = createBtn(">", UDim2.new(0.78, 0, 0.16, 0), UDim2.new(0, 45, 0, 45))
+local btnStop = createBtn("PARAR TUDO", UDim2.new(0.25, 0, 0.16, 0), UDim2.new(0, 133, 0, 45), Color3.fromRGB(180, 0, 0))
+
+local btnCopy = createBtn("COPIAR ANIMAÇÃO: OFF", UDim2.new(0.05, 0, 0.27, 0), UDim2.new(0, 235, 0, 35), Color3.fromRGB(60, 60, 60))
+
+-- PAINEL DE POSIÇÃO (D-PAD)
+local labelDir = Instance.new("TextLabel", main)
+labelDir.Text = "MOVER PERSONAGEM:"
+labelDir.Position = UDim2.new(0,0, 0.35, 0); labelDir.Size = UDim2.new(1,0,0,20); labelDir.BackgroundTransparency = 1; labelDir.TextColor3 = Color3.new(0.7,0.7,0.7); labelDir.Font = Enum.Font.SourceSansItalic
+
+local bUp = createBtn("SUBIR", UDim2.new(0.05, 0, 0.40, 0), UDim2.new(0, 115, 0, 30), Color3.fromRGB(0, 100, 200))
+local bDown = createBtn("DESCER", UDim2.new(0.52, 0, 0.40, 0), UDim2.new(0, 115, 0, 30), Color3.fromRGB(0, 100, 200))
+
+local bFront = createBtn("FRENTE", UDim2.new(0.32, 0, 0.47, 0), UDim2.new(0, 90, 0, 35))
+local bBack = createBtn("TRÁS", UDim2.new(0.32, 0, 0.61, 0), UDim2.new(0, 90, 0, 35))
+local bLeft = createBtn("ESQ", UDim2.new(0.05, 0, 0.54, 0), UDim2.new(0, 65, 0, 35))
+local bRight = createBtn("DIR", UDim2.new(0.7, 0, 0.54, 0), UDim2.new(0, 65, 0, 35))
+
+-- PAINEL DE ROTAÇÃO (R-PAD 15°)
+local labelRot = Instance.new("TextLabel", main)
+labelRot.Text = "ROTACIONAR (15°):"
+labelRot.Position = UDim2.new(0,0, 0.70, 0); labelRot.Size = UDim2.new(1,0,0,20); labelRot.BackgroundTransparency = 1; labelRot.TextColor3 = Color3.new(0.7,0.7,0.7); labelRot.Font = Enum.Font.SourceSansItalic
+
+local rx = createBtn("ROT X", UDim2.new(0.05, 0, 0.75, 0), UDim2.new(0, 70, 0, 30), Color3.fromRGB(0, 120, 80))
+local ry = createBtn("ROT Y", UDim2.new(0.36, 0, 0.75, 0), UDim2.new(0, 70, 0, 30), Color3.fromRGB(0, 120, 80))
+local rz = createBtn("ROT Z", UDim2.new(0.67, 0, 0.75, 0), UDim2.new(0, 70, 0, 30), Color3.fromRGB(0, 120, 80))
+
+local bReset = createBtn("RESET TUDO", UDim2.new(0.05, 0, 0.83, 0), UDim2.new(0, 235, 0, 35), Color3.fromRGB(100, 20, 20))
+
+-- --- LÓGICA ---
+
+local function updateTargets()
+    allTargets = {}
+    for _, obj in pairs(workspace:GetDescendants()) do
+        if obj:IsA("Model") and obj ~= character then
+            local hrp = obj:FindFirstChild("HumanoidRootPart") or obj:FindFirstChildWhichIsA("BasePart")
+            if hrp then
+                local isP = Players:GetPlayerFromCharacter(obj)
+                local hasHum = obj:FindFirstChildOfClass("Humanoid")
+                local hasCtrl = obj:FindFirstChildOfClass("AnimationController")
+
+                if filterMode == 1 and (hasHum or hasCtrl) then table.insert(allTargets, {Name = (isP and isP.Name or obj.Name), Instance = hrp})
+                elseif filterMode == 2 and isP then table.insert(allTargets, {Name = isP.Name, Instance = hrp})
+                elseif filterMode == 3 and hasHum and not isP then table.insert(allTargets, {Name = "[NPC] "..obj.Name, Instance = hrp})
+                elseif filterMode == 4 and hasCtrl then table.insert(allTargets, {Name = "[OBJ] "..obj.Name, Instance = hrp})
+                elseif filterMode == 5 and hasHum then table.insert(allTargets, {Name = "[HUM] "..obj.Name, Instance = hrp}) end
+            end
+        end
+    end
+end
+
+local function syncAnims(targetPart)
+    if not copyAnimActive then return end
+    local controller = targetPart.Parent:FindFirstChildOfClass("Humanoid") or targetPart.Parent:FindFirstChildOfClass("AnimationController")
+    if controller then
+        local animS = character:FindFirstChild("Animate")
+        if animS then animS.Disabled = true end
+        local tTracks = controller:GetPlayingAnimationTracks()
+        for _, tr in pairs(tTracks) do
+            local id = tr.Animation.AnimationId
+            if not activeTracks[id] then
+                local s, newTr = pcall(function() return myHum:LoadAnimation(tr.Animation) end)
+                if s and newTr then newTr.Priority = Enum.AnimationPriority.Action; newTr:Play(); activeTracks[id] = newTr end
+            end
+        end
+        for id, myTr in pairs(activeTracks) do
+            local found = false
+            for _, tTr in pairs(tTracks) do if tTr.Animation.AnimationId == id then found = true break end end
+            if not found then myTr:Stop(0); activeTracks[id] = nil end
+        end
+    end
+end
+
+-- Botões de Move
+bUp.MouseButton1Click:Connect(function() offY = offY + 2 end)
+bDown.MouseButton1Click:Connect(function() offY = offY - 2 end)
+bLeft.MouseButton1Click:Connect(function() offX = offX - 2 end)
+bRight.MouseButton1Click:Connect(function() offX = offX + 2 end)
+bFront.MouseButton1Click:Connect(function() offZ = offZ - 2 end)
+bBack.MouseButton1Click:Connect(function() offZ = offZ + 2 end)
+
+-- Botões de Rotação (Soma 15 graus a cada clique)
+rx.MouseButton1Click:Connect(function() rotX = rotX + 15 end)
+ry.MouseButton1Click:Connect(function() rotY = rotY + 15 end)
+rz.MouseButton1Click:Connect(function() rotZ = rotZ + 15 end)
+
+bReset.MouseButton1Click:Connect(function() offX, offY, offZ, rotX, rotY, rotZ = 0, 8, 0, 0, 0, 0 end)
+
+btnFilter.MouseButton1Click:Connect(function()
+    filterMode = filterMode % 5 + 1; btnFilter.Text = filterNames[filterMode]; updateTargets(); currentIndex = 1
+end)
+
+btnCopy.MouseButton1Click:Connect(function()
+    copyAnimActive = not copyAnimActive
+    btnCopy.Text = copyAnimActive and "COPIAR ANIMAÇÃO: ON" or "COPIAR ANIMAÇÃO: OFF"
+    btnCopy.BackgroundColor3 = copyAnimActive and Color3.fromRGB(0, 180, 100) or Color3.fromRGB(60, 60, 60)
+end)
+
+btnNext.MouseButton1Click:Connect(function()
+    updateTargets()
+    if #allTargets > 0 then isFollowing = true; currentIndex = currentIndex % #allTargets + 1; title.Text = "< "..allTargets[currentIndex].Name.." >" end
+end)
+
+btnPrev.MouseButton1Click:Connect(function()
+    updateTargets()
+    if #allTargets > 0 then isFollowing = true; currentIndex = currentIndex - 1; if currentIndex < 1 then currentIndex = #allTargets end; title.Text = "< "..allTargets[currentIndex].Name.." >" end
+end)
+
+btnStop.MouseButton1Click:Connect(function()
+    isFollowing = false; copyAnimActive = false
+    for i, v in pairs(activeTracks) do v:Stop() activeTracks[i] = nil end
+    local animS = character:FindFirstChild("Animate")
+    if animS then animS.Disabled = false end
+    title.Text = "< PARADO >"
+end)
+
+RunService.Heartbeat:Connect(function()
+    if isFollowing and allTargets[currentIndex] then
+        local target = allTargets[currentIndex].Instance
+        if target and target.Parent then
+            local pos = target.CFrame * CFrame.new(offX, offY, offZ)
+            local rot = CFrame.Angles(math.rad(rotX), math.rad(rotY), math.rad(rotZ))
+            root.CFrame = pos * rot
+            root.AssemblyLinearVelocity = Vector3.new(0,0,0)
+            syncAnims(target)
+        end
+    end
+end)
+
+updateTargets()

@@ -1,0 +1,166 @@
+local player = game.Players.LocalPlayer
+local character = player.Character or player.CharacterAdded:Wait()
+local humanoid = character:WaitForChild("Humanoid")
+
+-- Animator
+local animator = humanoid:FindFirstChildWhichIsA("Animator")
+if not animator then
+    animator = Instance.new("Animator")
+    animator.Parent = humanoid
+end
+
+local function playAnimationAny(animationId)
+    for _, track in pairs(animator:GetPlayingAnimationTracks()) do
+        track:Stop()
+    end
+    local anim = Instance.new("Animation")
+    anim.AnimationId = animationId
+    local track = animator:LoadAnimation(anim)
+    track:Play()
+end
+
+-- ScreenGui
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = "AnimationGUI"
+screenGui.Parent = player:WaitForChild("PlayerGui")
+
+-- Botão redondo arrastável
+local dragButton = Instance.new("TextButton")
+dragButton.Size = UDim2.new(0, 60, 0, 60)
+dragButton.Position = UDim2.new(0, 50, 0, 50)
+dragButton.Text = "Anim"
+dragButton.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+dragButton.TextColor3 = Color3.new(1,1,1)
+dragButton.BorderSizePixel = 0
+dragButton.Parent = screenGui
+dragButton.TextScaled = true
+Instance.new("UICorner", dragButton).CornerRadius = UDim.new(0, 30)
+
+-- Frame da GUI principal
+local frame = Instance.new("Frame")
+frame.Size = UDim2.new(0, 320, 0, 420)
+frame.Position = UDim2.new(0, 150, 0, 50)
+frame.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+frame.Visible = false
+frame.Parent = screenGui
+Instance.new("UICorner", frame).CornerRadius = UDim.new(0, 15)
+
+-- Barra de pesquisa
+local searchBox = Instance.new("TextBox")
+searchBox.Size = UDim2.new(1, -20, 0, 35)
+searchBox.Position = UDim2.new(0, 10, 0, 10)
+searchBox.PlaceholderText = "Procurar animação..."
+searchBox.Text = ""
+searchBox.TextColor3 = Color3.new(1,1,1)
+searchBox.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+searchBox.Parent = frame
+searchBox.TextScaled = true
+Instance.new("UICorner", searchBox).CornerRadius = UDim.new(0, 8)
+
+-- ScrollingFrame para lista de animações
+local scrollFrame = Instance.new("ScrollingFrame")
+scrollFrame.Size = UDim2.new(1, -20, 1, -60)
+scrollFrame.Position = UDim2.new(0, 10, 0, 55)
+scrollFrame.BackgroundTransparency = 1
+scrollFrame.ScrollBarThickness = 12
+scrollFrame.CanvasSize = UDim2.new(0,0,0,0)
+scrollFrame.Parent = frame
+local layout = Instance.new("UIListLayout", scrollFrame)
+layout.Padding = UDim.new(0,6)
+layout.SortOrder = Enum.SortOrder.LayoutOrder
+layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+    scrollFrame.CanvasSize = UDim2.new(0,0,0,layout.AbsoluteContentSize.Y)
+end)
+
+local allButtons = {}
+
+-- Função para criar botão de animação
+local function createAnimationButton(name, animId)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, 0, 0, 45)
+    btn.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
+    btn.TextColor3 = Color3.new(1,1,1)
+    btn.Text = name
+    btn.TextScaled = true
+    btn.Parent = scrollFrame
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 8)
+
+    -- Hover efeito
+    btn.MouseEnter:Connect(function()
+        btn.BackgroundColor3 = Color3.fromRGB(85, 85, 85)
+    end)
+    btn.MouseLeave:Connect(function()
+        btn.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
+    end)
+
+    btn.MouseButton1Click:Connect(function()
+        playAnimationAny(animId)
+    end)
+
+    table.insert(allButtons, {Button = btn, Name = name})
+end
+
+-- Função recursiva para buscar animações
+local function findAnimations(parent)
+    for _, obj in pairs(parent:GetDescendants()) do
+        if obj:IsA("Animation") then
+            createAnimationButton(obj.Name, obj.AnimationId)
+        end
+    end
+end
+
+-- Buscar animações
+findAnimations(workspace)
+findAnimations(game:GetService("ReplicatedStorage"))
+findAnimations(game:GetService("ServerStorage"))
+
+-- Função de filtro da pesquisa
+local function updateSearch()
+    local query = searchBox.Text:lower()
+    for _, data in pairs(allButtons) do
+        data.Button.Visible = query == "" or data.Name:lower():find(query)
+    end
+end
+
+searchBox:GetPropertyChangedSignal("Text"):Connect(updateSearch)
+
+-- Toggle GUI
+dragButton.MouseButton1Click:Connect(function()
+    frame.Visible = not frame.Visible
+end)
+
+-- Drag GUI
+local UserInputService = game:GetService("UserInputService")
+local dragging = false
+local dragInput, mousePos, framePos
+
+frame.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        dragging = true
+        mousePos = input.Position
+        framePos = frame.Position
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then
+                dragging = false
+            end
+        end)
+    end
+end)
+
+frame.InputChanged:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseMovement then
+        dragInput = input
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if input == dragInput and dragging then
+        local delta = input.Position - mousePos
+        frame.Position = UDim2.new(
+            0,
+            framePos.X.Offset + delta.X,
+            0,
+            framePos.Y.Offset + delta.Y
+        )
+    end
+end)

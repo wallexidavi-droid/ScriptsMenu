@@ -1,0 +1,43 @@
+-- LocalScript
+local Workspace = game:GetService("Workspace")
+
+local function highlightGenerators()
+    local currentRoom = Workspace:FindFirstChild("CurrentRoom")
+    if not currentRoom then return end
+
+    -- Pega o modelo do mapa (assumindo que só tem um filho do CurrentRoom)
+    local mapModel = nil
+    for _, child in pairs(currentRoom:GetChildren()) do
+        if child:IsA("Model") then
+            mapModel = child
+            break
+        end
+    end
+    if not mapModel then return end
+
+    -- Pega a pasta Generators
+    local generatorsFolder = mapModel:FindFirstChild("Generators")
+    if not generatorsFolder then return end
+
+    -- Adiciona Highlight em todas as partes de cada modelo
+    for _, generator in pairs(generatorsFolder:GetChildren()) do
+        for _, part in pairs(generator:GetDescendants()) do
+            if part:IsA("BasePart") and not part:FindFirstChildOfClass("Highlight") then
+                local highlight = Instance.new("Highlight")
+                highlight.Adornee = part
+                highlight.FillColor = Color3.fromRGB(0, 255, 0) -- cor verde
+                highlight.FillTransparency = 0.5
+                highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
+                highlight.OutlineTransparency = 0.6
+                highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop -- permite ver através das paredes
+                highlight.Parent = part
+            end
+        end
+    end
+end
+
+-- Atualiza a cada 1 segundo
+while true do
+    highlightGenerators()
+    task.wait(1)
+end

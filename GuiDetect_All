@@ -1,0 +1,133 @@
+local Players = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
+local player = Players.LocalPlayer
+local pgui = player:WaitForChild("PlayerGui")
+
+if pgui:FindFirstChild("DELTA_FINAL_FIX") then pgui.DELTA_FINAL_FIX:Destroy() end
+
+local gui = Instance.new("ScreenGui", pgui)
+gui.Name = "DELTA_FINAL_FIX"
+gui.ResetOnSpawn = false
+
+local gravando = false
+local estadoInicial = {} 
+
+local function getPath(obj)
+    local path = 'game:GetService("Players").LocalPlayer.PlayerGui'
+    local parts = {}
+    local curr = obj
+    while curr and curr ~= pgui do
+        table.insert(parts, 1, '["' .. curr.Name .. '"]')
+        curr = curr.Parent
+    end
+    return path .. table.concat(parts, "")
+end
+
+----------------------------------------------------------------
+-- INTERFACE (COMPACTA)
+----------------------------------------------------------------
+local main = Instance.new("Frame", gui)
+main.Size = UDim2.fromOffset(300, 200)
+main.Position = UDim2.new(0.05, 0, 0.4, 0)
+main.BackgroundColor3 = Color3.fromRGB(25, 25, 25)
+main.Active = true
+main.Draggable = true
+Instance.new("UICorner", main)
+
+local top = Instance.new("Frame", main)
+top.Size = UDim2.new(1, 0, 0, 30)
+top.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
+Instance.new("UICorner", top)
+
+local title = Instance.new("TextLabel", top)
+title.Size = UDim2.new(0.8, 0, 1, 0)
+title.Position = UDim2.fromOffset(10, 0)
+title.Text = "AUTO SCRIPT V11"
+title.TextColor3 = Color3.new(1,1,1)
+title.BackgroundTransparency = 1
+title.TextXAlignment = 0
+
+local btnRec = Instance.new("TextButton", main)
+btnRec.Size = UDim2.new(0.45, 0, 0.2, 0)
+btnRec.Position = UDim2.new(0.03, 0, 0.2, 0)
+btnRec.Text = "GRAVAR"
+btnRec.BackgroundColor3 = Color3.fromRGB(0, 100, 0)
+btnRec.TextColor3 = Color3.new(1,1,1)
+Instance.new("UICorner", btnRec)
+
+local btnCopy = Instance.new("TextButton", main)
+btnCopy.Size = UDim2.new(0.45, 0, 0.2, 0)
+btnCopy.Position = UDim2.new(0.52, 0, 0.2, 0)
+btnCopy.Text = "COPIAR"
+btnCopy.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
+btnCopy.TextColor3 = Color3.new(1,1,1)
+Instance.new("UICorner", btnCopy)
+
+local box = Instance.new("TextBox", main)
+box.Size = UDim2.new(0.94, 0, 0.5, 0)
+box.Position = UDim2.new(0.03, 0, 0.45, 0)
+box.BackgroundColor3 = Color3.fromRGB(10, 10, 10)
+box.TextColor3 = Color3.fromRGB(0, 255, 100)
+box.TextSize = 10
+box.Text = "-- Pronto --"
+box.MultiLine = true
+box.TextXAlignment = 0
+Instance.new("UICorner", box)
+
+local btnDel = Instance.new("TextButton", top)
+btnDel.Size = UDim2.fromOffset(30, 30)
+btnDel.Position = UDim2.new(1, -30, 0, 0)
+btnDel.Text = "X"; btnDel.BackgroundColor3 = Color3.fromRGB(150, 0, 0); btnDel.TextColor3 = Color3.new(1,1,1)
+Instance.new("UICorner", btnDel)
+
+----------------------------------------------------------------
+-- MONITORAMENTO
+----------------------------------------------------------------
+local function log(txt)
+    box.Text ..= txt .. "\ntask.wait(0.2)\n"
+end
+
+local function monitor(obj)
+    if not obj:IsA("GuiObject") or obj:IsDescendantOf(gui) then return end
+
+    if obj:IsA("GuiButton") then
+        obj.MouseButton1Click:Connect(function()
+            if gravando then
+                log("firesignal(" .. getPath(obj) .. ".MouseButton1Click)")
+            end
+        end)
+    end
+
+    obj:GetPropertyChangedSignal("Visible"):Connect(function()
+        if gravando then
+            local path = getPath(obj)
+            if estadoInicial[path] ~= obj.Visible then
+                log(path .. ".Visible = " .. tostring(obj.Visible))
+                estadoInicial[path] = obj.Visible
+            end
+        end
+    end)
+end
+
+for _, v in pairs(pgui:GetDescendants()) do monitor(v) end
+pgui.DescendantAdded:Connect(monitor)
+
+btnRec.MouseButton1Click:Connect(function()
+    gravando = not gravando
+    if gravando then
+        box.Text = ""
+        for _, v in pairs(pgui:GetDescendants()) do
+            if v:IsA("GuiObject") then estadoInicial[getPath(v)] = v.Visible end
+        end
+        btnRec.Text = "PARAR"; btnRec.BackgroundColor3 = Color3.fromRGB(150, 0, 0)
+    else
+        btnRec.Text = "GRAVAR"; btnRec.BackgroundColor3 = Color3.fromRGB(0, 100, 0)
+    end
+end)
+
+btnCopy.MouseButton1Click:Connect(function()
+    setclipboard(box.Text)
+    btnCopy.Text = "OK!"; task.wait(0.5); btnCopy.Text = "COPIAR"
+end)
+
+btnDel.MouseButton1Click:Connect(function() gui:Destroy() end)

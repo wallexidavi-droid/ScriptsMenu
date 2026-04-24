@@ -1,0 +1,43 @@
+-- LocalScript
+local Workspace = game:GetService("Workspace")
+
+local function highlightMonsters()
+    local currentRoom = Workspace:FindFirstChild("CurrentRoom")
+    if not currentRoom then return end
+
+    -- Pega o modelo do mapa
+    local mapModel = nil
+    for _, child in pairs(currentRoom:GetChildren()) do
+        if child:IsA("Model") then
+            mapModel = child
+            break
+        end
+    end
+    if not mapModel then return end
+
+    -- Pega a pasta Monsters
+    local monstersFolder = mapModel:FindFirstChild("Monsters")
+    if not monstersFolder then return end
+
+    for _, monster in pairs(monstersFolder:GetChildren()) do
+        if monster:FindFirstChildOfClass("Humanoid") then
+            for _, part in pairs(monster:GetDescendants()) do
+                if part:IsA("MeshPart") and not part:FindFirstChildOfClass("Highlight") then
+                    local highlight = Instance.new("Highlight")
+                    highlight.Adornee = part
+                    highlight.FillColor = Color3.fromRGB(255, 0, 0)
+                    highlight.FillTransparency = 0.5
+                    highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
+                    highlight.OutlineTransparency = 0.6 -- borda mais suave
+                    highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+                    highlight.Parent = part
+                end
+            end
+        end
+    end
+end
+
+while true do
+    highlightMonsters()
+    wait(0.5)
+end

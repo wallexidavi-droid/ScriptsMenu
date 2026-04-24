@@ -1,0 +1,77 @@
+local UIS = game:GetService("UserInputService")
+local RS = game:GetService("RunService")
+local Player = game.Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+
+local ativo = true
+local SENS = 0.6 
+local suavidade = 1 
+
+local h = 0 
+local v = 0 
+local ultimaPos = UIS:GetMouseLocation()
+
+-- ALTURA DA CÂMERA: Aumente se ainda estiver vendo por dentro do corpo
+local ALTURA_OFFSET = 0.5 
+
+local function DESTRUI()
+    ativo = false
+    Camera.CameraType = Enum.CameraType.Custom
+    UIS.MouseBehavior = Enum.MouseBehavior.Default
+    UIS.MouseIconEnabled = true
+    script:Destroy()
+end
+
+UIS.InputBegan:Connect(function(i, p)
+    if not p and i.KeyCode == Enum.KeyCode.P then
+        DESTRUI()
+    end
+end)
+
+RS.RenderStepped:Connect(function()
+    if not ativo then return end
+    
+    -- Força o tipo de câmera para não bugar com o sistema padrão do Roblox
+    Camera.CameraType = Enum.CameraType.Scriptable
+    
+    UIS.MouseIconEnabled = false
+    UIS.MouseBehavior = Enum.MouseBehavior.LockCenter
+    
+    local posAtual = UIS:GetMouseLocation()
+    local delta = posAtual - ultimaPos
+    
+    if delta.Magnitude > 0 and delta.Magnitude < 300 then
+        h = h - (delta.X * SENS)
+        v = v - (delta.Y * SENS)
+    end
+    
+    local screen = Camera.ViewportSize
+    if posAtual.X > screen.X - 5 or posAtual.X < 5 then
+    else
+        ultimaPos = posAtual
+    end
+
+    h = h % 360
+    v = math.clamp(v, -80, 80) -- Diminuí um pouco para não entrar no tronco
+
+    local char = Player.Character
+    if char and char:FindFirstChild("Head") and char:FindFirstChild("HumanoidRootPart") then
+        local head = char.Head
+        local root = char.HumanoidRootPart
+        
+        local cfH = CFrame.Angles(0, math.rad(h), 0)
+        local cfV = CFrame.Angles(math.rad(v), 0, 0)
+        
+        -- POSIÇÃO: Pegamos a cabeça e subimos um pouco (ALTURA_OFFSET) 
+        -- para sair de dentro do pescoço
+        local posicaoOlho = head.Position + Vector3.new(0, ALTURA_OFFSET, 0)
+        local destino = CFrame.new(posicaoOlho) * cfH * cfV
+        
+        Camera.CFrame = Camera.CFrame:Lerp(destino, suavidade)
+        
+        -- Sincroniza o corpo apenas na horizontal (Y)
+        root.CFrame = CFrame.new(root.Position) * cfH
+    else
+        ultimaPos = UIS:GetMouseLocation()
+    end
+end)

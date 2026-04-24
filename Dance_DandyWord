@@ -1,0 +1,27 @@
+local player = game.Players.LocalPlayer
+local character = player.Character or player.CharacterAdded:Wait()
+local humanoid = character:WaitForChild("Humanoid")
+
+-- Cria ou pega o Animator
+local animator = humanoid:FindFirstChildWhichIsA("Animator")
+if not animator then
+    animator = Instance.new("Animator")
+    animator.Parent = humanoid
+end
+
+-- Função que toca qualquer animação e para todas as outras, sem precisar saber o que está tocando
+local function playAnimationAny(animationId)
+    -- Para todas as animações ativas
+    for _, track in pairs(animator:GetPlayingAnimationTracks()) do
+        track:Stop()
+    end
+
+    -- Cria e toca a nova animação
+    local anim = Instance.new("Animation")
+    anim.AnimationId = animationId
+    local track = animator:LoadAnimation(anim)
+    track:Play()
+end
+
+-- Exemplo: executa a animação que você mandou
+playAnimationAny("rbxassetid://115248574081941")

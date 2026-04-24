@@ -1,0 +1,263 @@
+-- =====================
+-- Script Principal Delta
+-- =====================
+
+-- ===== WalkSpeed + Decode =====
+do
+    local Players = game:GetService("Players")
+    local player = Players.LocalPlayer
+
+    local function setupCharacter(character)
+        local humanoid = character:WaitForChild("Humanoid")
+        spawn(function()
+            while character.Parent do
+                humanoid.WalkSpeed = 30
+                task.wait(0.1)
+            end
+        end)
+
+        local animation = character:FindFirstChild("Decode")
+        if not animation then
+            for _, descendant in pairs(character:GetDescendants()) do
+                if descendant:IsA("Animation") and descendant.Name == "Decode" then
+                    animation = descendant
+                    break
+                end
+            end
+        end
+
+        if animation and humanoid then
+            local animTrack = humanoid:LoadAnimation(animation)
+            animTrack.Looped = true
+            animTrack:Play()
+            print("🎬 Animação Decode em execução!")
+        end
+    end
+
+    local character = player.Character or player.CharacterAdded:Wait()
+    setupCharacter(character)
+    player.CharacterAdded:Connect(function(newChar)
+        setupCharacter(newChar)
+    end)
+end
+
+-- ===== Monster Detector + Chat + Notif =====
+do
+    local Players = game:GetService("Players")
+    local Workspace = game:GetService("Workspace")
+    local StarterGui = game:GetService("StarterGui")
+    local ReplicatedStorage = game:GetService("ReplicatedStorage")
+    local TextChatService = game:GetService("TextChatService")
+
+    local player = Players.LocalPlayer
+    local lastMonstersStr = ""
+    local spamCooldown = {}
+
+    local function notify(msg)
+        local now = tick()
+        if spamCooldown[msg] and (now - spamCooldown[msg]) < 5 then return end
+        spamCooldown[msg] = now
+        print("🔔", msg)
+        pcall(function()
+            StarterGui:SetCore("SendNotification", {
+                Title = "TEM Monstros";
+                Text = msg;
+                Duration = 4;
+            })
+        end)
+    end
+
+    local function sendChat(msg)
+        pcall(function()
+            local chatEvent = ReplicatedStorage:FindFirstChild("DefaultChatSystemChatEvents")
+            if chatEvent then
+                chatEvent.SayMessageRequest:FireServer(msg, "All")
+            end
+            if TextChatService.ChatInputBarConfiguration and TextChatService.TextChannels:FindFirstChild("RBXGeneral") then
+                TextChatService.TextChannels.RBXGeneral:SendAsync(msg)
+            end
+        end)
+    end
+
+    spawn(function()
+        while true do
+            local currentRoom = Workspace:FindFirstChild("CurrentRoom")
+            if currentRoom then
+                local monsters = {}
+                for _, child in pairs(currentRoom:GetDescendants()) do
+                    if child:IsA("Model") and child:FindFirstChildOfClass("Humanoid") and child ~= player.Character then
+                        table.insert(monsters, child.Name)
+                    end
+                end
+                table.sort(monsters)
+                local monsterStr = table.concat(monsters, " ")
+                if monsterStr ~= lastMonstersStr then
+                    if #monsters > 0 then
+                        notify("Monstros: " .. monsterStr)
+                        sendChat("Tem " .. monsterStr)
+                    else
+                        notify("Sala limpa!")
+                    end
+                    lastMonstersStr = monsterStr
+                end
+            end
+            task.wait(0.5)
+        end
+    end)
+    print("🔥 Detector ATIVO - Chat + Notif SEM SPAM")
+end
+
+-- ===== Highlight Generators =====
+do
+    local Workspace = game:GetService("Workspace")
+    local function highlightGenerators()
+        local currentRoom = Workspace:FindFirstChild("CurrentRoom")
+        if not currentRoom then return end
+        local mapModel = nil
+        for _, child in pairs(currentRoom:GetChildren()) do
+            if child:IsA("Model") then
+                mapModel = child
+                break
+            end
+        end
+        if not mapModel then return end
+        local generatorsFolder = mapModel:FindFirstChild("Generators")
+        if not generatorsFolder then return end
+        for _, generator in pairs(generatorsFolder:GetChildren()) do
+            for _, part in pairs(generator:GetDescendants()) do
+                if part:IsA("BasePart") and not part:FindFirstChildOfClass("Highlight") then
+                    local highlight = Instance.new("Highlight")
+                    highlight.Adornee = part
+                    highlight.FillColor = Color3.fromRGB(0, 255, 0)
+                    highlight.FillTransparency = 0.5
+                    highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
+                    highlight.OutlineTransparency = 0.6
+                    highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+                    highlight.Parent = part
+                end
+            end
+        end
+    end
+
+    spawn(function()
+        while true do
+            highlightGenerators()
+            task.wait(1)
+        end
+    end)
+end
+
+-- ===== Highlight Monsters =====
+do
+    local Workspace = game:GetService("Workspace")
+    local function highlightMonsters()
+        local currentRoom = Workspace:FindFirstChild("CurrentRoom")
+        if not currentRoom then return end
+        local mapModel = nil
+        for _, child in pairs(currentRoom:GetChildren()) do
+            if child:IsA("Model") then
+                mapModel = child
+                break
+            end
+        end
+        if not mapModel then return end
+        local monstersFolder = mapModel:FindFirstChild("Monsters")
+        if not monstersFolder then return end
+        for _, monster in pairs(monstersFolder:GetChildren()) do
+            if monster:FindFirstChildOfClass("Humanoid") then
+                for _, part in pairs(monster:GetDescendants()) do
+                    if part:IsA("MeshPart") and not part:FindFirstChildOfClass("Highlight") then
+                        local highlight = Instance.new("Highlight")
+                        highlight.Adornee = part
+                        highlight.FillColor = Color3.fromRGB(255, 0, 0)
+                        highlight.FillTransparency = 0.5
+                        highlight.OutlineColor = Color3.fromRGB(255, 255, 255)
+                        highlight.OutlineTransparency = 0.6
+                        highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+                        highlight.Parent = part
+                    end
+                end
+            end
+        end
+    end
+
+    spawn(function()
+        while true do
+            highlightMonsters()
+            task.wait(0.5)
+        end
+    end)
+end
+
+-- ===== SkillCheck Automático (Todos) =====
+do
+    local player = game.Players.LocalPlayer
+    local RunService = game:GetService("RunService")
+    local VirtualInputManager = game:GetService("VirtualInputManager")
+
+    -- Função genérica para Marker + GoldArea
+    local function setupSimpleSkillCheckDynamic(guiName)
+        local screenGui = player:WaitForChild("PlayerGui"):WaitForChild(guiName)
+        local skillCheckFrame = screenGui:FindFirstChild("SkillCheckFrame", true)
+        if not skillCheckFrame then return end
+
+        local marker = skillCheckFrame:WaitForChild("Marker")
+        local goldArea = skillCheckFrame:WaitForChild("GoldArea")
+        local canPress = true
+
+        RunService.RenderStepped:Connect(function()
+            if skillCheckFrame.Visible and
+               (marker.AbsolutePosition.X + marker.AbsoluteSize.X/2 >= goldArea.AbsolutePosition.X) and
+               (marker.AbsolutePosition.X + marker.AbsoluteSize.X/2 <= goldArea.AbsolutePosition.X + goldArea.AbsoluteSize.X) and
+               (marker.AbsolutePosition.Y + marker.AbsoluteSize.Y/2 >= goldArea.AbsolutePosition.Y) and
+               (marker.AbsolutePosition.Y + marker.AbsoluteSize.Y/2 <= goldArea.AbsolutePosition.Y + goldArea.AbsoluteSize.Y)
+            then
+                if canPress then
+                    VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.Space, false, game)
+                    VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.Space, false, game)
+                    canPress = false
+                end
+            else
+                canPress = true
+            end
+        end)
+    end
+
+    -- Configura todos GUIs do PlayerGui (SkillCheckFrame original)
+    spawn(function()
+        for _, gui in pairs(player.PlayerGui:GetChildren()) do
+            if gui:IsA("ScreenGui") then
+                setupSimpleSkillCheckDynamic(gui.Name)
+            end
+        end
+    end)
+
+    -- TreadmillTapSkillCheckGui
+    spawn(function() setupSimpleSkillCheckDynamic("TreadmillTapSkillCheckGui") end)
+
+    -- CircleSkillCheckGui
+    spawn(function()
+        local screenGui = player:WaitForChild("PlayerGui"):WaitForChild("CircleSkillCheckGui")
+        local skillCheckFrame = screenGui:WaitForChild("SkillCheckFrame")
+        local shirinCircle = skillCheckFrame:WaitForChild("ShirinKingCircle")
+        local yellowCircle = skillCheckFrame:WaitForChild("YellowCircle")
+        local canPress = true
+
+        RunService.RenderStepped:Connect(function()
+            if skillCheckFrame.Visible then
+                local difference = math.abs(shirinCircle.Size.X.Scale - yellowCircle.Size.X.Scale)
+                if difference <= 0.013 then
+                    if canPress then
+                        VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.Space, false, game)
+                        VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.Space, false, game)
+                        canPress = false
+                    end
+                else
+                    canPress = true
+                end
+            else
+                canPress = true
+            end
+        end)
+    end)
+end

@@ -1,0 +1,33 @@
+local Players = game:GetService("Players")
+local plr = Players.LocalPlayer
+
+local char = plr.Character or plr.CharacterAdded:Wait()
+local humanoid = char:WaitForChild("Humanoid")
+local animator = humanoid:FindFirstChildOfClass("Animator")
+
+local VELOCIDADE = 10 -- velocidade fixa
+
+-- Função: quando a animação tocar → trava
+local function travar(track)
+	if not track then return end
+	
+	-- Aplica velocidade
+	track:AdjustSpeed(VELOCIDADE)
+
+	-- Se a velocidade mudar → coloca de volta
+	track:GetPropertyChangedSignal("Speed"):Connect(function()
+		if track.Speed ~= VELOCIDADE then
+			track:AdjustSpeed(VELOCIDADE)
+		end
+	end)
+end
+
+-- Quando QUALQUER animação começar
+animator.AnimationPlayed:Connect(function(track)
+	travar(track)
+end)
+
+-- Para animações que já estão tocando
+for _, t in ipairs(humanoid:GetPlayingAnimationTracks()) do
+	travar(t)
+end

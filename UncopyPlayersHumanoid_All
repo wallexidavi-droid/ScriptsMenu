@@ -1,0 +1,96 @@
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+local StarterGui = game:GetService("StarterGui")
+local LocalPlayer = Players.LocalPlayer
+
+local clonesFolder = Workspace:FindFirstChild("ClonedPlayers")
+if not clonesFolder then
+	clonesFolder = Instance.new("Folder")
+	clonesFolder.Name = "ClonedPlayers"
+	clonesFolder.Parent = Workspace
+end
+
+local createdSignatures = {}
+
+local function notifyDelta(charName, playerName)
+	StarterGui:SetCore("SendNotification", {
+		Title = "Delta executado",
+		Text = charName .. " copiado de " .. playerName,
+		Duration = 5
+	})
+end
+
+local function getSignature(character)
+	local list = {}
+	for _, obj in ipairs(character:GetDescendants()) do
+		if obj:IsA("MeshPart") then
+			table.insert(list, (obj.MeshId or "") .. "|" .. (obj.TextureID or ""))
+		end
+	end
+	table.sort(list)
+	return table.concat(list, "||")
+end
+
+local function resolveCloneName(character)
+	local monsterName = character:GetAttribute("MonsterName")
+	local currentSkin = character:GetAttribute("CurrentSkin")
+	local toonName = character:GetAttribute("ToonName")
+
+	if not (monsterName or currentSkin or toonName) then
+		return nil
+	end
+
+	if monsterName then
+		return monsterName:sub(-7) == "Monster" and (monsterName:sub(1, -8) .. "Twisted") or monsterName
+	end
+	
+	if currentSkin and toonName then
+		return string.find(currentSkin, toonName, 1, true) and currentSkin or (currentSkin .. toonName)
+	end
+
+	return currentSkin or toonName
+end
+
+local function createClone(player, character)
+	if player == LocalPlayer then return end
+
+	local cloneName = resolveCloneName(character)
+	if not cloneName then return end 
+
+	local sig = getSignature(character)
+	if createdSignatures[sig] then return end
+	createdSignatures[sig] = true
+
+	character.Archivable = true
+	local clone = character:Clone()
+	clone.Name = cloneName
+
+	notifyDelta(cloneName, player.Name)
+
+	for _, obj in ipairs(clone:GetDescendants()) do
+		if obj:IsA("BasePart") then
+			obj.Anchored = true
+			obj.CanCollide = false
+		end
+	end
+
+	clone.Parent = clonesFolder
+	clone:PivotTo(CFrame.new(0, 10, 0))
+end
+
+local function onCharacter(player, character)
+	task.wait(0.1)
+	createClone(player, character)
+end
+
+Players.PlayerAdded:Connect(function(player)
+	player.CharacterAdded:Connect(function(char)
+		onCharacter(player, char)
+	end)
+end)
+
+for _, player in ipairs(Players:GetPlayers()) do
+	if player.Character then
+		task.spawn(onCharacter, player, player.Character)
+	end
+end

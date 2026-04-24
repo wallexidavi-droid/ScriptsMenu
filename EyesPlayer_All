@@ -1,0 +1,194 @@
+-- LocalScript em StarterPlayerScripts
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+local player = Players.LocalPlayer
+local character = player.Character or player.CharacterAdded:Wait()
+local root = character:WaitForChild("HumanoidRootPart")
+
+-- Variáveis de Controle
+local allTargets = {} 
+local loopList = {}   
+local currentIndex = 1
+local loopActive = false
+local isFollowingSingle = false
+local heightOffset = 8
+local savedPosition = nil
+local lastSwapTime = 0
+local swapInterval = 0.2 
+local loopStep = 1
+
+-- Filtro: 1 = TODOS, 2 = SÓ PLAYERS, 3 = SÓ NPCs
+local filterMode = 1 
+local filterNames = {"MODO: TODOS", "MODO: SÓ PLAYERS", "MODO: SÓ NPCs"}
+
+-- --- INTERFACE ---
+local screenGui = Instance.new("ScreenGui", player:WaitForChild("PlayerGui"))
+local main = Instance.new("Frame", screenGui)
+main.Size = UDim2.new(0, 260, 0, 260)
+main.Position = UDim2.new(0.5, -130, 0.5, 0)
+main.BackgroundColor3 = Color3.fromRGB(20, 20, 20)
+main.Active = true
+main.Draggable = true
+
+local function createBtn(text, pos, size, color)
+    local b = Instance.new("TextButton", main)
+    b.Text = text
+    b.Position = pos
+    b.Size = size
+    b.BackgroundColor3 = color or Color3.fromRGB(55, 55, 55)
+    b.TextColor3 = Color3.new(1, 1, 1)
+    b.Font = Enum.Font.SourceSansBold
+    return b
+end
+
+local title = Instance.new("TextLabel", main)
+title.Size = UDim2.new(1, 0, 0, 30)
+title.Text = "< Selecione o Alvo >"
+title.TextColor3 = Color3.new(1, 1, 1)
+title.BackgroundTransparency = 1
+
+local btnFilter = createBtn("MODO: TODOS", UDim2.new(0.05, 0, 0.12, 0), UDim2.new(0, 235, 0, 30), Color3.fromRGB(70, 30, 110))
+local btnPrev = createBtn("<", UDim2.new(0.05, 0, 0.25, 0), UDim2.new(0, 35, 0, 35))
+local btnNext = createBtn(">", UDim2.new(0.8, 0, 0.25, 0), UDim2.new(0, 35, 0, 35))
+local btnStop = createBtn("X", UDim2.new(0.42, 0, 0.25, 0), UDim2.new(0, 40, 0, 35), Color3.fromRGB(160, 0, 0))
+
+local btnUp = createBtn("▲", UDim2.new(0.42, 0, 0.02, 0), UDim2.new(0, 40, 0, 20), Color3.new(0,0,0))
+local btnDown = createBtn("▼", UDim2.new(0.42, 0, 0.4, 0), UDim2.new(0, 40, 0, 20), Color3.new(0,0,0))
+
+local btnAddLoop = createBtn("+ ADD AO LOOP", UDim2.new(0.05, 0, 0.5, 0), UDim2.new(0, 115, 0, 30), Color3.fromRGB(0, 100, 0))
+local btnClearLoop = createBtn("LIMPAR LOOP", UDim2.new(0.52, 0, 0.5, 0), UDim2.new(0, 115, 0, 30), Color3.fromRGB(120, 60, 0))
+local btnStartLoop = createBtn("ATIVAR LOOP (0)", UDim2.new(0.05, 0, 0.65, 0), UDim2.new(0, 235, 0, 35), Color3.fromRGB(0, 90, 180))
+
+local btnSavePos = createBtn("SALVAR POS", UDim2.new(0.05, 0, 0.82, 0), UDim2.new(0, 115, 0, 35), Color3.fromRGB(90, 90, 0))
+local btnGoPos = createBtn("IR P/ SALVA", UDim2.new(0.52, 0, 0.82, 0), UDim2.new(0, 115, 0, 35), Color3.fromRGB(110, 0, 160))
+
+-- --- LÓGICA DE FILTRAGEM REAL ---
+
+local function updateTargets()
+    allTargets = {}
+    
+    -- Varre o Workspace para achar Humanoids
+    for _, obj in pairs(workspace:GetDescendants()) do
+        if obj:IsA("Humanoid") and obj.Parent:IsA("Model") and obj.Parent ~= character then
+            local model = obj.Parent
+            local hrp = model:FindFirstChild("HumanoidRootPart")
+            
+            if hrp then
+                -- O SEGREDO: Checar se o modelo pertence a um jogador
+                local isAPlayer = Players:GetPlayerFromCharacter(model)
+                
+                if filterMode == 1 then -- TODOS
+                    table.insert(allTargets, {Name = (isAPlayer and p and p.Name or model.Name), Instance = hrp})
+                elseif filterMode == 2 and isAPlayer then -- SÓ PLAYERS
+                    table.insert(allTargets, {Name = isAPlayer.Name, Instance = hrp})
+                elseif filterMode == 3 and not isAPlayer then -- SÓ NPCs
+                    table.insert(allTargets, {Name = "[NPC] "..model.Name, Instance = hrp})
+                end
+            end
+        end
+    end
+end
+
+-- Botão de Filtro
+btnFilter.MouseButton1Click:Connect(function()
+    filterMode = filterMode % 3 + 1
+    btnFilter.Text = filterNames[filterMode]
+    updateTargets()
+    currentIndex = 1
+    if #allTargets > 0 then
+        title.Text = "< " .. allTargets[currentIndex].Name .. " >"
+    else
+        title.Text = "< Nada encontrado >"
+    end
+end)
+
+-- Funções de Parar
+local function stopEverything()
+    loopActive = false
+    isFollowingSingle = false
+    title.Text = "< Parado >"
+end
+
+-- Controles de Navegação
+btnNext.MouseButton1Click:Connect(function()
+    updateTargets()
+    if #allTargets > 0 then
+        loopActive = false
+        isFollowingSingle = true
+        currentIndex = currentIndex % #allTargets + 1
+        title.Text = "< " .. allTargets[currentIndex].Name .. " >"
+    end
+end)
+
+btnPrev.MouseButton1Click:Connect(function()
+    updateTargets()
+    if #allTargets > 0 then
+        loopActive = false
+        isFollowingSingle = true
+        currentIndex = currentIndex - 1
+        if currentIndex < 1 then currentIndex = #allTargets end
+        title.Text = "< " .. allTargets[currentIndex].Name .. " >"
+    end
+end)
+
+btnStop.MouseButton1Click:Connect(stopEverything)
+
+-- Loop e Save
+btnAddLoop.MouseButton1Click:Connect(function()
+    local target = allTargets[currentIndex]
+    if target then
+        table.insert(loopList, target)
+        btnStartLoop.Text = "ATIVAR LOOP ("..#loopList..")"
+    end
+end)
+
+btnClearLoop.MouseButton1Click:Connect(function()
+    loopList = {}
+    loopActive = false
+    btnStartLoop.Text = "ATIVAR LOOP (0)"
+end)
+
+btnStartLoop.MouseButton1Click:Connect(function()
+    if #loopList > 0 then
+        isFollowingSingle = false
+        loopActive = not loopActive
+        title.Text = loopActive and "LOOP ATIVADO!" or "< Parado >"
+    end
+end)
+
+btnSavePos.MouseButton1Click:Connect(function()
+    savedPosition = root.CFrame
+    btnGoPos.Text = "IR (SALVO!)"
+end)
+
+btnGoPos.MouseButton1Click:Connect(function()
+    if savedPosition then
+        stopEverything() 
+        root.CFrame = savedPosition
+    end
+end)
+
+btnUp.MouseButton1Click:Connect(function() heightOffset = heightOffset + 2 end)
+btnDown.MouseButton1Click:Connect(function() heightOffset = heightOffset - 2 end)
+
+-- Ciclo de Teleporte
+RunService.Heartbeat:Connect(function()
+    local target = nil
+    if loopActive and #loopList > 0 then
+        if tick() - lastSwapTime > swapInterval then
+            lastSwapTime = tick()
+            loopStep = loopStep % #loopList + 1
+        end
+        target = loopList[loopStep]
+    elseif isFollowingSingle then
+        target = allTargets[currentIndex]
+    end
+
+    if target and target.Instance and target.Instance.Parent then
+        root.CFrame = target.Instance.CFrame * CFrame.new(0, heightOffset, 0)
+        root.AssemblyLinearVelocity = Vector3.new(0,0,0)
+    end
+end)
+
+updateTargets()

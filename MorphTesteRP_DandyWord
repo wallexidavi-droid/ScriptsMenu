@@ -1,0 +1,74 @@
+-- Configurações Principais
+local folder = game:GetService("ReplicatedStorage"):WaitForChild("TowerData")
+local remote = game:GetService("ReplicatedStorage"):WaitForChild("Events"):WaitForChild("ChangeChar")
+
+-- Criando a Interface
+local ScreenGui = Instance.new("ScreenGui")
+local MainFrame = Instance.new("Frame")
+local Title = Instance.new("TextLabel")
+local CloseButton = Instance.new("TextButton")
+local ScrollingFrame = Instance.new("ScrollingFrame")
+local UIListLayout = Instance.new("UIListLayout")
+
+ScreenGui.Name = "MorphGui"
+ScreenGui.Parent = game:GetService("CoreGui") -- Fica invisível no gravador e não deleta ao morrer
+ScreenGui.ResetOnSpawn = false
+
+-- Janela Principal (Arrastável)
+MainFrame.Name = "MainFrame"
+MainFrame.Parent = ScreenGui
+MainFrame.BackgroundColor3 = Color3.fromRGB(35, 35, 35)
+MainFrame.Position = UDim2.new(0.5, -100, 0.5, -150)
+MainFrame.Size = UDim2.new(0, 200, 0, 300)
+MainFrame.Active = true
+MainFrame.Draggable = true -- Ativa a função de arrastar
+
+-- Título
+Title.Parent = MainFrame
+Title.Size = UDim2.new(1, -30, 0, 30)
+Title.Text = "Morph Selector"
+Title.TextColor3 = Color3.new(1, 1, 1)
+Title.BackgroundColor3 = Color3.fromRGB(50, 50, 50)
+
+-- Botão de Fechar (X)
+CloseButton.Parent = MainFrame
+CloseButton.Size = UDim2.new(0, 30, 0, 30)
+CloseButton.Position = UDim2.new(1, -30, 0, 0)
+CloseButton.Text = "X"
+CloseButton.BackgroundColor3 = Color3.fromRGB(200, 50, 50)
+CloseButton.TextColor3 = Color3.new(1, 1, 1)
+CloseButton.MouseButton1Click:Connect(function()
+    ScreenGui:Destroy()
+end)
+
+-- Lista com Scroll
+ScrollingFrame.Parent = MainFrame
+ScrollingFrame.Position = UDim2.new(0, 5, 0, 35)
+ScrollingFrame.Size = UDim2.new(1, -10, 1, -40)
+ScrollingFrame.BackgroundTransparency = 1
+ScrollingFrame.CanvasSize = UDim2.new(0, 0, 0, 0) -- Ajusta automático
+ScrollingFrame.ScrollBarThickness = 5
+
+UIListLayout.Parent = ScrollingFrame
+UIListLayout.Padding = UDim.new(0, 5)
+
+-- Função para criar os botões automaticamente
+for _, item in pairs(folder:GetChildren()) do
+    local btn = Instance.new("TextButton")
+    btn.Parent = ScrollingFrame
+    btn.Size = UDim2.new(1, -10, 0, 30)
+    btn.Text = item.Name
+    btn.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
+    btn.TextColor3 = Color3.new(1, 1, 1)
+    
+    -- Quando clicar no botão, envia o Remote
+    btn.MouseButton1Click:Connect(function()
+        print("Tentando virar: " .. item.Name)
+        remote:FireServer(item)
+    end)
+    
+    -- Ajusta o tamanho do Scroll conforme os botões entram
+    ScrollingFrame.CanvasSize = UDim2.new(0, 0, 0, UIListLayout.AbsoluteContentSize.Y)
+end
+
+print("GUI de Morph carregada com sucesso!")

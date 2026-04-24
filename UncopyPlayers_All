@@ -1,0 +1,136 @@
+-- LocalScript (Delta Executor - Versão Final Corrigida)
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+local StarterGui = game:GetService("StarterGui")
+local LocalPlayer = Players.LocalPlayer
+
+--------------------------------------------------
+-- Pasta dos clones
+--------------------------------------------------
+local clonesFolder = Workspace:FindFirstChild("ClonedPlayers")
+if not clonesFolder then
+	clonesFolder = Instance.new("Folder")
+	clonesFolder.Name = "ClonedPlayers"
+	clonesFolder.Parent = Workspace
+end
+
+local createdSignatures = {}
+
+--------------------------------------------------
+-- Sistema de Notificação
+--------------------------------------------------
+local function notifyDelta(charName, playerName)
+	StarterGui:SetCore("SendNotification", {
+		Title = "Delta executado",
+		Text = charName .. " copiado de " .. playerName,
+		Duration = 5
+	})
+end
+
+--------------------------------------------------
+-- Assinatura visual
+--------------------------------------------------
+local function getSignature(character)
+	local list = {}
+	for _, obj in ipairs(character:GetDescendants()) do
+		if obj:IsA("MeshPart") then
+			table.insert(list, (obj.MeshId or "") .. "|" .. (obj.TextureID or ""))
+		end
+	end
+	table.sort(list)
+	return table.concat(list, "||")
+end
+
+--------------------------------------------------
+-- Resolve nome e Filtra Atributos
+--------------------------------------------------
+local function resolveCloneName(character)
+	local monsterName = character:GetAttribute("MonsterName")
+	local currentSkin = character:GetAttribute("CurrentSkin")
+	local toonName = character:GetAttribute("ToonName")
+
+	-- SE NÃO TIVER OS ATRIBUTOS, O SCRIPT PARA AQUI
+	if not (monsterName or currentSkin or toonName) then
+		return nil
+	end
+
+	if monsterName then
+		return monsterName:sub(-7) == "Monster" and (monsterName:sub(1, -8) .. "Twisted") or monsterName
+	end
+	
+	if currentSkin and toonName then
+		return string.find(currentSkin, toonName, 1, true) and currentSkin or (currentSkin .. toonName)
+	end
+
+	return currentSkin or toonName
+end
+
+--------------------------------------------------
+-- Criação (SEM Tirar Humanoid / SEM AnimationController)
+--------------------------------------------------
+local function createClone(player, character)
+	if player == LocalPlayer then return end
+
+	local cloneName = resolveCloneName(character)
+	if not cloneName then return end 
+
+	local sig = getSignature(character)
+	if createdSignatures[sig] then return end
+	createdSignatures[sig] = true
+
+	-- Clone PURO e IMEDIATO
+	character.Archivable = true
+	local clone = character:Clone()
+	clone.Name = cloneName
+	
+	-- MENSAGEM NO CANTO DA TELA
+	notifyDelta(cloneName, player.Name)
+
+	-- PROCESSAMENTO (Não deleta nada importante)
+	for _, obj in ipairs(clone:GetDescendants()) do
+		
+		-- APENAS PARA AS ANIMAÇÕES (MANTÉM O HUMANOID VIVO)
+		if obj:IsA("Humanoid") then
+			local animator = obj:FindFirstChildOfClass("Animator")
+			if animator then
+				for _, track in ipairs(animator:GetPlayingAnimationTracks()) do
+					track:Stop(0) 
+				end
+			end
+		end
+
+		-- Deleta apenas a NameTag para não sujar a tela
+		if obj.Name == "NameTag" then
+			obj:Destroy()
+		end
+
+		-- Ancora tudo
+		if obj:IsA("BasePart") then
+			obj.Anchored = true
+			obj.CanCollide = false
+		end
+	end
+
+	clone.Parent = clonesFolder
+	clone:PivotTo(CFrame.new(0, 10, 0)) 
+end
+
+--------------------------------------------------
+-- Conexões
+--------------------------------------------------
+local function onCharacter(player, character)
+	task.wait(0.1) -- Tempo para os atributos carregarem
+	createClone(player, character)
+end
+
+Players.PlayerAdded:Connect(function(player)
+	player.CharacterAdded:Connect(function(char)
+		onCharacter(player, char)
+	end)
+end)
+
+for _, player in ipairs(Players:GetPlayers()) do
+	if player.Character then
+		task.spawn(onCharacter, player, player.Character)
+	end
+end

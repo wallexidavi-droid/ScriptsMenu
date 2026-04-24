@@ -1,0 +1,186 @@
+-- Servicos
+local UIS = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local Players = game:GetService("Players")
+local Camera = workspace.CurrentCamera
+
+local Player = Players.LocalPlayer
+local PlayerGui = Player:WaitForChild("PlayerGui")
+
+-- FUNCAO PARA COPIAR O ESTILO DO JOGO
+local function getGameStyle()
+    local style = {
+        Color = Color3.fromRGB(20, 20, 20),
+        Transparency = 0.25,
+        StrokeColor = Color3.fromRGB(120, 120, 120),
+        Font = Enum.Font.Code
+    }
+    for _, g in pairs(PlayerGui:GetChildren()) do
+        if g:IsA("ScreenGui") and g.Enabled and g.Name ~= "DevUltra_V8" then
+            for _, d in pairs(g:GetDescendants()) do
+                if d:IsA("Frame") and d.Visible and d.BackgroundTransparency < 0.8 then
+                    style.Color = d.BackgroundColor3
+                    style.Transparency = d.BackgroundTransparency
+                    local s = d:FindFirstChildOfClass("UIStroke")
+                    if s then style.StrokeColor = s.Color end
+                    break
+                end
+            end
+        end
+    end
+    return style
+end
+
+local gameStyle = getGameStyle()
+
+-- Criar a ScreenGui
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "DevUltra_V8"
+ScreenGui.Parent = PlayerGui
+ScreenGui.ResetOnSpawn = false
+
+local connections = {}
+local npcEnabled = false
+local objEnabled = false
+
+--- UI ---
+local MainBtn = Instance.new("ImageButton")
+MainBtn.Size = UDim2.new(0, 55, 0, 55)
+MainBtn.Position = UDim2.new(0.05, 0, 0.4, 0)
+MainBtn.BackgroundColor3 = gameStyle.Color
+MainBtn.BackgroundTransparency = gameStyle.Transparency
+MainBtn.Image = "rbxassetid://6031094678"
+MainBtn.Parent = ScreenGui
+Instance.new("UICorner", MainBtn).CornerRadius = UDim.new(1, 0)
+local mStroke = Instance.new("UIStroke")
+mStroke.Color = gameStyle.StrokeColor
+mStroke.Thickness = 2
+mStroke.Parent = MainBtn
+
+local MainFrame = Instance.new("Frame")
+MainFrame.Size = UDim2.new(0, 220, 0, 280)
+MainFrame.Position = UDim2.new(0.5, -110, 0.5, -140)
+MainFrame.BackgroundColor3 = gameStyle.Color
+MainFrame.BackgroundTransparency = gameStyle.Transparency
+MainFrame.Visible = false
+MainFrame.Parent = ScreenGui
+Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 8)
+
+local Scroll = Instance.new("ScrollingFrame")
+Scroll.Size = UDim2.new(1, -10, 1, -10)
+Scroll.Position = UDim2.new(0, 5, 0, 5)
+Scroll.BackgroundTransparency = 1
+Scroll.CanvasSize = UDim2.new(0, 0, 1.5, 0)
+Scroll.Parent = MainFrame
+local Layout = Instance.new("UIListLayout")
+Layout.Parent = Scroll
+Layout.Padding = UDim.new(0, 10)
+Layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+
+local function createBtn(text)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(0, 180, 0, 40)
+    btn.BackgroundColor3 = gameStyle.Color
+    btn.Text = text .. ": OFF"
+    btn.Font = gameStyle.Font
+    btn.TextColor3 = Color3.new(1, 1, 1)
+    btn.Parent = Scroll
+    Instance.new("UICorner", btn)
+    local bStroke = Instance.new("UIStroke")
+    bStroke.Color = gameStyle.StrokeColor
+    bStroke.Parent = btn
+    return btn
+end
+
+local BtnNPC = createBtn("HITBOX_NPC")
+local BtnOBJ = createBtn("INVIS_OBJ")
+
+--- LOGICA DE VISUALIZACAO (RAYCAST / OCCLUSION) ---
+
+local function isFullyVisible(part)
+    -- 1. Verifica se esta na tela
+    local _, onScreen = Camera:WorldToViewportPoint(part.Position)
+    if not onScreen then return false end
+    
+    -- 2. Verifica se tem algo na frente (Parede, etc)
+    local obscuringParts = Camera:GetPartsObscuringTarget({part.Position}, {Player.Character, part.Parent, part})
+    return #obscuringParts == 0
+end
+
+local function updateLoop()
+    for _, v in pairs(workspace:GetDescendants()) do
+        local targetPart = nil
+        local tag = ""
+        local col = Color3.new(1,1,1)
+
+        if npcEnabled and v:IsA("Humanoid") and v.Parent ~= Player.Character then
+            targetPart = v.Parent:FindFirstChild("HumanoidRootPart")
+            tag = "DevNPC"
+            col = Color3.new(1, 0.2, 0.2)
+        elseif objEnabled and v:IsA("BasePart") and v.Transparency >= 0.95 and not v.Parent:FindFirstChild("Humanoid") then
+            targetPart = v
+            tag = "DevOBJ"
+            col = Color3.new(1, 1, 0)
+        end
+
+        if targetPart then
+            if isFullyVisible(targetPart) then
+                if not targetPart:FindFirstChild(tag) then
+                    local b = Instance.new("SelectionBox")
+                    b.Name = tag
+                    b.Adornee = targetPart
+                    b.LineThickness = 0.04
+                    b.Color3 = col
+                    b.SurfaceTransparency = 0.85
+                    b.Parent = targetPart
+                end
+            else
+                if targetPart:FindFirstChild(tag) then targetPart[tag]:Destroy() end
+            end
+        end
+    end
+end
+
+--- EVENTOS ---
+
+MainBtn.MouseButton1Click:Connect(function() MainFrame.Visible = not MainFrame.Visible end)
+
+BtnNPC.MouseButton1Click:Connect(function()
+    npcEnabled = not npcEnabled
+    BtnNPC.Text = "HITBOX_NPC: " .. (npcEnabled and "ON" or "OFF")
+    if not npcEnabled then
+        for _, v in pairs(workspace:GetDescendants()) do if v.Name == "DevNPC" then v:Destroy() end end
+    end
+end)
+
+BtnOBJ.MouseButton1Click:Connect(function()
+    objEnabled = not objEnabled
+    BtnOBJ.Text = "INVIS_OBJ: " .. (objEnabled and "ON" or "OFF")
+    if not objEnabled then
+        for _, v in pairs(workspace:GetDescendants()) do if v.Name == "DevOBJ" then v:Destroy() end end
+    end
+end)
+
+connections.MainLoop = RunService.RenderStepped:Connect(function()
+    if npcEnabled or objEnabled then updateLoop() end
+end)
+
+-- Arraste
+local dragStart, startPos, dragging
+MainBtn.InputBegan:Connect(function(i) if i.UserInputType == Enum.UserInputType.MouseButton1 then dragging = true dragStart = i.Position startPos = MainBtn.Position end end)
+UIS.InputChanged:Connect(function(i) if dragging and i.UserInputType == Enum.UserInputType.MouseMovement then
+	local d = i.Position - dragStart
+	MainBtn.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+end end)
+UIS.InputEnded:Connect(function(i) if i.UserInputType == Enum.UserInputType.MouseButton1 then dragging = false end end)
+
+-- Kill Switch (P)
+UIS.InputBegan:Connect(function(input, gpe)
+	if not gpe and input.KeyCode == Enum.KeyCode.P then
+		for _, c in pairs(connections) do c:Disconnect() end
+		for _, v in pairs(workspace:GetDescendants()) do 
+			if v.Name == "DevNPC" or v.Name == "DevOBJ" then v:Destroy() end 
+		end
+		ScreenGui:Destroy()
+	end
+end)
